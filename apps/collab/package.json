@@ -19,9 +19,9 @@
   },
   "devDependencies": {
     "@hocuspocus/provider": "^4.9.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   }
 }
