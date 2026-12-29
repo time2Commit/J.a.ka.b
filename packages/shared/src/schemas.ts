@@ -272,6 +272,30 @@ export const workspaceUpdateSchema = z
   })
   .partial();
 
+/**
+ * What an API token may do. Every token can read; `write` adds cards and projects, `notes` adds
+ * text to project notes.
+ */
+export const API_TOKEN_SCOPES = ["read", "write", "notes"] as const;
+export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
+/** How long a new token may last, in days; a token without one never expires. */
+export const API_TOKEN_LIFETIMES_DAYS = [30, 90, 365] as const;
+export const apiTokenCreateSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  // "read" is added whatever was asked, and the order is the canonical one.
+  scopes: z
+    .array(z.enum(API_TOKEN_SCOPES))
+    .max(API_TOKEN_SCOPES.length)
+    .default([])
+    .transform((scopes) => API_TOKEN_SCOPES.filter((s) => s === "read" || scopes.includes(s))),
+  expiresInDays: z
+    .union(API_TOKEN_LIFETIMES_DAYS.map((days) => z.literal(days)))
+    .nullable()
+    .default(null),
+});
+export type ApiTokenCreateInput = z.infer<typeof apiTokenCreateSchema>;
+export const aiAccessSwitchSchema = z.object({ enabled: z.boolean() });
+
 /** Calendar views a person can pick as their default. */
 export const CALENDAR_VIEWS = ["timeGridDay", "timeGridWeek", "dayGridMonth", "listWeek"] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];

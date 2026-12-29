@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+import { STORAGE_STATE } from "./helpers";
+
+test.use({ storageState: STORAGE_STATE });
+
+test("an administrator turns AI access on, creates a token shown once and revokes it", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  const toggle = page.getByLabel("Allow access with tokens (for the whole workspace)");
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+
+  await page.locator("#token-name").fill("E2E client");
+  await page.getByLabel("Create and change cards and projects").check();
+  await page.getByRole("button", { name: "Create token" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Copy your token now" });
+  await expect(dialog.getByRole("textbox", { name: "Token" })).toHaveValue(/^jkb_[\w-]{43}$/);
+  const token = await dialog.getByRole("textbox", { name: "Token" }).inputValue();
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  const list = page.getByRole("list", { name: "Your tokens" });
+  await expect(list).toContainText("E2E client");
+  await expect(list).toContainText("never used");
+  await page.reload();
+  await expect(list).toContainText("E2E client");
+  await expect(page.locator("body")).not.toContainText(token);
+
+  await list.getByRole("button", { name: "Revoke E2E client" }).click();
+  await page.getByRole("button", { name: "Revoke token" }).click();
+  await expect(page.getByText("You have no tokens.")).toBeVisible();
+
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+});

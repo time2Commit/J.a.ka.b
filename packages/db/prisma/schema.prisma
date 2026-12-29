@@ -44,8 +44,9 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  sessions Session[]
-  accounts Account[]
+  sessions  Session[]
+  accounts  Account[]
+  apiTokens ApiToken[]
 
   @@map("user")
 }
@@ -63,6 +64,26 @@ model Session {
 
   @@index([userId])
   @@map("session")
+}
+
+/// A personal token an AI client presents instead of a session (`Authorization: Bearer`). Only
+/// administrators create them; the secret itself is never stored, only its SHA-256.
+model ApiToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String    @unique
+  /// First characters of the token, the only part of it shown after it was created.
+  prefix     String
+  /// Values of API_TOKEN_SCOPES in @jakab/shared.
+  scopes     String[]
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@map("api_token")
 }
 
 model Account {
@@ -108,6 +129,8 @@ model Workspace {
   workDayStart   String   @default("08:00")
   workDayEnd     String   @default("19:00")
   firstDayOfWeek Int      @default(1) // 0 = Sunday, 1 = Monday
+  // Master switch of the access for AI clients: while off, no API token works.
+  aiAccessEnabled Boolean @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

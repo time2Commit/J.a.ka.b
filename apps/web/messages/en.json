@@ -226,7 +226,7 @@
       "resetPassword": {
         "item": "Reset password…",
         "title": "Reset the password of {name}",
-        "help": "They are signed out everywhere and must choose a new password the next time they sign in.",
+        "help": "They are signed out everywhere, their AI access tokens are revoked and they must choose a new password the next time they sign in.",
         "confirm": "Reset password",
         "done": "Password of {name} reset"
       },
@@ -240,14 +240,14 @@
       "makeMember": {
         "item": "Make member…",
         "title": "Make {name} a member",
-        "help": "They keep working on cards and notes, but lose access to the settings.",
+        "help": "They keep working on cards and notes, but lose access to the settings. Their AI access tokens are revoked.",
         "confirm": "Make member",
         "done": "{name} is now a member"
       },
       "deactivate": {
         "item": "Deactivate…",
         "title": "Deactivate {name}",
-        "help": "They are signed out at once and cannot sign in again. Their notes, versions and cards stay as they are, and you can reactivate the account at any time.",
+        "help": "They are signed out at once, their AI access tokens are revoked and they cannot sign in again. Their notes, versions and cards stay as they are, and you can reactivate the account at any time.",
         "confirm": "Deactivate",
         "done": "{name} deactivated"
       },
@@ -324,7 +324,55 @@
     "deleteCalendarConfirm": "Delete calendar",
     "calendarDeleted": "Calendar deleted",
     "sourceCalendar": "Filled by a source",
-    "sourceCalendarDelete": "Disconnect its source to remove this calendar"
+    "sourceCalendarDelete": "Disconnect its source to remove this calendar",
+    "aiAccess": {
+      "title": "AI access",
+      "help": "Personal tokens for connecting AI clients to this board. A token acts as you, with a member's permissions, never an administrator's. The address the clients connect to is not available yet: it arrives with a following update.",
+      "enabled": "Allow access with tokens (for the whole workspace)",
+      "disabledHint": "Access is off: no token works until you turn it on.",
+      "yourTokens": "Your tokens",
+      "noTokens": "You have no tokens.",
+      "tokenName": "Token name",
+      "tokenNamePlaceholder": "For example: local model on the laptop",
+      "lifetime": "Expires after",
+      "noExpiry": "Never",
+      "days": "{days} days",
+      "permissions": "Permissions",
+      "scopes": {
+        "read": {
+          "short": "read",
+          "long": "Read the calendar, projects and notes (always)"
+        },
+        "write": {
+          "short": "write",
+          "long": "Create and change cards and projects"
+        },
+        "notes": {
+          "short": "notes",
+          "long": "Add text to project notes"
+        }
+      },
+      "create": "Create token",
+      "newToken": {
+        "title": "Copy your token now",
+        "help": "It is shown only this once. Keep it like a password: whoever has it can act as you.",
+        "field": "Token",
+        "copy": "Copy",
+        "done": "Done"
+      },
+      "copied": "Token copied",
+      "copyFailed": "Could not copy: select the token and copy it by hand",
+      "created": "Created {date}",
+      "lastUsed": "last used {date}",
+      "neverUsed": "never used",
+      "expires": "expires {date}",
+      "expired": "Expired",
+      "revokeItem": "Revoke {name}",
+      "revokeTitle": "Revoke “{name}”?",
+      "revokeHelp": "The client using it loses access at once. This cannot be undone.",
+      "revoke": "Revoke token",
+      "revoked": "Token revoked"
+    }
   },
   "Projects": {
     "title": "Projects",

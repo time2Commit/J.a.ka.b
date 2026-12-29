@@ -110,6 +110,7 @@ async function lockAccounts(tx: Prisma.TransactionClient, actorId: string) {
  * - At least one active administrator always remains (see `lockAccounts`).
  * - Deactivating closes every session of that person in the same transaction; the caller then
  *   closes their live note connections (`disconnectFromNotes`).
+ * - Deactivating, or demoting an administrator to member, revokes their API tokens with it.
  *
  * `sessionsClosed` tells the caller whether there is anybody to disconnect.
  */
@@ -144,6 +145,10 @@ export function updateUser(
       select: publicUserSelect,
     });
     if (deactivating) await tx.session.deleteMany({ where: { userId } });
+    // Only administrators hold API tokens.
+    if (deactivating || (target.role === "admin" && role !== "admin")) {
+      await tx.apiToken.deleteMany({ where: { userId } });
+    }
     // Every open board refreshes its people; the streams of this person check their session again.
     await notifyBoardChanged(tx, "user", userId);
     return { user, sessionsClosed: deactivating };
@@ -152,7 +157,8 @@ export function updateUser(
 
 /**
  * An administrator sets a temporary password for somebody else (there is no email to send a link
- * to). The person is signed out everywhere and has to choose a new password at the next sign-in.
+ * to). The person is signed out everywhere, their API tokens are revoked and they have to choose a
+ * new password at the next sign-in.
  * `passwordHash` is already hashed: the plain password never reaches this module.
  */
 export function resetUserPassword(
@@ -185,6 +191,7 @@ export function resetUserPassword(
     }
     await tx.user.update({ where: { id: userId }, data: { mustChangePassword: true } });
     await tx.session.deleteMany({ where: { userId } });
+    await tx.apiToken.deleteMany({ where: { userId } });
     await notifyBoardChanged(tx, "user", userId);
   });
 }
