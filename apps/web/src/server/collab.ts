@@ -32,6 +32,30 @@ export async function collabPost<T>(path: string, req: Request, body: unknown = 
 }
 
 /**
+ * Asks the collab server to add text to a note for an AI client. Its token goes along instead of a
+ * cookie: the collab server has the web app check it.
+ */
+export async function collabAppend<T>(projectId: string, authorization: string, body: unknown) {
+  let res: Response;
+  try {
+    res = await fetch(
+      `${baseUrl()}/internal/projects/${encodeURIComponent(projectId)}/note/append`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+  } catch {
+    throw new HttpError(503, "Collaboration server unavailable");
+  }
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new HttpError(res.status, data.error ?? "Failed");
+  return data;
+}
+
+/**
  * Closes the live note connections of a person whose sessions were just closed (deactivated, or
  * password reset): the collab server checks the session only when a connection opens. Returns
  * false when the collab server could not be reached; the sessions are closed all the same, so the

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiToken, revokeApiToken } from "../api-tokens";
 import { createCard } from "../cards";
 import { createProject } from "../projects";
-import { handleMcpRequest } from "./handler";
+import { handleMcpRequest, handleNoteAccess } from "./handler";
 
 const prisma = createPrismaClient();
 // Test files share the database and `api-tokens.test.ts` turns the workspace switch on and off:
@@ -313,6 +313,36 @@ describe("MCP access", () => {
     const gone = await newToken();
     await revokeApiToken(prisma, adminId, gone.id);
     expect((await post({ authorization: `Bearer ${gone.token}` })).status).toBe(401);
+  });
+
+  it("offers adding to notes only to tokens allowed to, and says who they are", async () => {
+    const writer = await createApiToken(
+      prisma,
+      adminId,
+      apiTokenCreateSchema.parse({ name: `Notes ${run}`, scopes: ["notes"] }),
+    );
+    const client = await connect(writer.token);
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toContain("append_to_note");
+    expect(names).not.toContain("create_card");
+    await client.close();
+
+    const ask = (bearer: string) =>
+      handleNoteAccess(
+        db,
+        new Request(`${ORIGIN}/api/internal/note-access`, {
+          headers: { authorization: `Bearer ${bearer}` },
+        }),
+        { origin: ORIGIN },
+      );
+    const allowed = await ask(writer.token);
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toMatchObject({
+      user: { id: adminId, name: `Ada ${run}` },
+      tokenName: `Notes ${run}`,
+    });
+    expect((await ask(token)).status).toBe(403);
+    expect((await ask("jkb_nope")).status).toBe(401);
   });
 
   it("limits the requests of one token", async () => {

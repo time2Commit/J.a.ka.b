@@ -150,7 +150,7 @@ export const archiveProjectSchema = z.object({
 export const archiveVersionsSchema = z.object({
   versions: z.array(
     z.object({
-      reason: z.enum(["auto", "manual", "pre_restore"]),
+      reason: z.enum(["auto", "manual", "pre_restore", "pre_ai"]),
       label: z.string().nullable(),
       createdAt: isoDate,
       authors: z.array(z.string()),

@@ -9,7 +9,7 @@ interface VersionAuthor {
 
 export interface VersionDto {
   id: string;
-  reason: "auto" | "manual" | "pre_restore";
+  reason: "auto" | "manual" | "pre_restore" | "pre_ai";
   label: string | null;
   createdAt: string;
   authors: VersionAuthor[];

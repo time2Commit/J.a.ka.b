@@ -311,3 +311,26 @@ export const userPreferencesSchema = z
   })
   .partial();
 export type UserPreferencesInput = z.infer<typeof userPreferencesSchema>;
+
+/** Largest text that one addition to a note may carry, in bytes. */
+export const NOTE_APPEND_MAX_BYTES = 20 * 1024;
+
+/** Text that an AI client adds to a note. */
+export const noteAppendSchema = z
+  .object({
+    // Only empty lines around the text are dropped: the indentation of its first line matters.
+    markdown: z
+      .string()
+      .transform((text) => text.replace(/^\s*\n/, "").trimEnd())
+      .refine((text) => text.length > 0, { message: "There is no text to add" })
+      .refine((text) => new TextEncoder().encode(text).length <= NOTE_APPEND_MAX_BYTES, {
+        message: "Too long: at most 20 KB in one call",
+      }),
+    position: z.enum(["end", "top"]).default("end"),
+    underHeading: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((input) => !(input.underHeading && input.position === "top"), {
+    message: "underHeading adds at the end of that section: leave position out",
+    path: ["position"],
+  });
+export type NoteAppendInput = z.infer<typeof noteAppendSchema>;

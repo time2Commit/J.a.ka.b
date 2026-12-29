@@ -1,13 +1,13 @@
 # Connecting AI clients (MCP)
 
-J.a.ka.b offers a [Model Context Protocol](https://modelcontextprotocol.io) server, so that an AI model can look at the calendar, the projects and their notes, and create and change cards and projects. **Nothing can be deleted** through it, and notes cannot be changed yet.
+J.a.ka.b offers a [Model Context Protocol](https://modelcontextprotocol.io) server, so that an AI model can look at the calendar, the projects and their notes, create and change cards and projects, and add text to project notes. **Nothing can be deleted** through it, and the text already in a note cannot be changed.
 
 ## Turn it on
 
 In **Settings → AI access** (administrators only):
 
 1. Turn on access for the workspace (it is off by default).
-2. Create a token, one for each client, and copy it: it is shown only once. Every token can read; tick the permission to create and change cards and projects only for the clients that need it. A read-only token is the safest way to try a new model.
+2. Create a token, one for each client, and copy it: it is shown only once. Every token can read; tick the permissions to create and change cards and projects, and to add to notes, only for the clients that need them. A read-only token is the safest way to try a new model.
 3. Note the address shown there: `<APP_URL>/api/mcp`. It follows the `APP_URL` of the installation, so use an address that the computer running the client can reach.
 
 A token acts as the person who created it, with a member's rights. Revoke it there at any time; it also stops working if that person is deactivated, has their password reset or is no longer an administrator.
@@ -69,14 +69,22 @@ A token with the write permission also gets:
 
 Each change appears at once on open boards, is recorded with the name of the token, and marks the card as changed through AI until someone changes it by hand. There is no undo for card changes: the tool answers with the values before and after.
 
+A token with the notes permission also gets:
+
+| Tool             | What it does                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `append_to_note` | Adds Markdown at the end or top of a note, or at the end of the section of a heading |
+
+The added text appears at once for whoever has the note open, is attributed to the owner of the token in “Show authors”, and is logged with the name of the token. Before adding, the note is saved as a version (“Before AI addition”), so it can be restored from the version history; additions made within ten minutes with no edit in between share one. Like automatic versions, after a week only one a day is kept. Headings, lists, checklists, tables, code and `http(s)` links are kept; HTML stays visible text, and images, files and mentions cannot be added. One call takes 20 KB at most. The collaboration server must be running.
+
 Dates are given and returned in the time zone of the workspace: `2027-01-15` for a day, `2027-01-15T09:30` for a time. A project can be named by its id or exact name; when the name is not exact the tool lists the close ones instead of choosing.
 
 Small local models choose tools less reliably than large ones: try them first on questions whose answer you know.
 
 ## Limits and safety
 
-- 120 requests and 120 tool calls a minute, and 300 writing calls an hour (one shift counts as one), for each token; lists come in pages and long notes in parts.
-- Notes, titles and external events are written by people or outside services and may contain instructions meant to mislead a model. With a read-only token a misled model can change nothing on the board; with the write permission it could create and change cards and projects, so keep the client's confirmation of changes on. In both cases what a model has read can reach whatever **other** tools the same client gives it (web access, email, files): connect it only alongside tools you trust with this content.
+- 120 requests and 120 tool calls a minute, and 300 writing calls an hour (one shift counts as one; additions to notes count too), for each token; lists come in pages and long notes in parts.
+- Notes, titles and external events are written by people or outside services and may contain instructions meant to mislead a model. With a read-only token a misled model can change nothing on the board; with the write or notes permission it could create and change cards and projects or add text to notes, so keep the client's confirmation of changes on. In both cases what a model has read can reach whatever **other** tools the same client gives it (web access, email, files): connect it only alongside tools you trust with this content.
 - What the model reads is sent to whoever runs the model. With a model running on your own hardware it stays there.
 
 ## When it does not connect

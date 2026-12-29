@@ -34,6 +34,11 @@
 		respond "Not found" 404
 	}
 
+	# Questions of the collab server to the web app, over the internal network only.
+	handle /api/internal/* {
+		respond "Not found" 404
+	}
+
 	# Backup archives can be large; everything else is capped at the upload limit.
 	handle /api/import {
 		request_body {

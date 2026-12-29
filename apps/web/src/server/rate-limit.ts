@@ -65,4 +65,6 @@ export const LIMITS = {
   mcpTool: { name: "mcp-tool", limit: 120, windowMs: MINUTE },
   // Tool calls that change the board.
   mcpWrite: { name: "mcp-write", limit: 300, windowMs: 60 * MINUTE },
+  // Additions to notes, counted again where the collab server has the token checked.
+  noteAccess: { name: "note-access", limit: 300, windowMs: 60 * MINUTE },
 } satisfies Record<string, RateLimitRule>;

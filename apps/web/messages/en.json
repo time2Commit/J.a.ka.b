@@ -328,7 +328,7 @@
     "sourceCalendarDelete": "Disconnect its source to remove this calendar",
     "aiAccess": {
       "title": "AI access",
-      "help": "Personal tokens for connecting AI clients to this board. A token acts as you, with a member's permissions, never an administrator's. A client can read, and with the write permission create and change cards and projects. It cannot delete anything or change notes yet.",
+      "help": "Personal tokens for connecting AI clients to this board. A token acts as you, with a member's permissions, never an administrator's. A client can read, and with the write permission create and change cards and projects. With the notes permission it can add text to project notes. It cannot delete anything or rewrite existing text.",
       "endpoint": "Address for the clients (MCP)",
       "enabled": "Allow access with tokens (for the whole workspace)",
       "disabledHint": "Access is off: no token works until you turn it on.",
@@ -518,7 +518,8 @@
       "reason": {
         "auto": "Automatic",
         "manual": "Saved",
-        "pre_restore": "Before restore"
+        "pre_restore": "Before restore",
+        "pre_ai": "Before AI addition"
       },
       "restore": "Restore this version",
       "restoreConfirm": "Restore",

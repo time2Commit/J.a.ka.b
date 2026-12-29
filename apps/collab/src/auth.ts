@@ -47,6 +47,32 @@ export const fetchSessionFromWeb =
     return (await res.json()) as Awaited<ReturnType<SessionFetcher>>;
   };
 
+export type NoteTokenCheck =
+  { ok: true; user: CollabUser; tokenName: string } | { ok: false; status: number; error: string };
+export type NoteTokenChecker = (authorization: string) => Promise<NoteTokenCheck>;
+
+/**
+ * Asks the web app whether an AI client's token may add text to notes. Like sessions, tokens are
+ * judged by the web app alone, so that revoking one works at once.
+ */
+export const checkNoteTokenWithWeb =
+  (webUrl: string): NoteTokenChecker =>
+  async (authorization) => {
+    const res = await fetch(`${webUrl}/api/internal/note-access`, {
+      headers: { authorization },
+      signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS),
+    });
+    const body = (await res.json()) as {
+      user?: CollabUser;
+      tokenName?: string;
+      error?: string;
+    };
+    if (res.ok && body.user?.id && body.tokenName) {
+      return { ok: true, user: body.user, tokenName: body.tokenName };
+    }
+    return { ok: false, status: res.ok ? 502 : res.status, error: body.error ?? "Refused" };
+  };
+
 export async function authenticate(params: {
   documentName: string;
   cookie: string | null;

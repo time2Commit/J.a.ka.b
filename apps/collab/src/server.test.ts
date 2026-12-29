@@ -29,6 +29,20 @@ function startFakeWeb() {
   return new Promise<HttpServer>((resolve) => {
     const server = createServer((req, res) => {
       forwardedFor.push(req.headers["x-forwarded-for"] as string | undefined);
+      if (req.url === "/api/internal/note-access") {
+        res.setHeader("content-type", "application/json");
+        const client = /^Bearer jkb_(\w+)$/.exec(req.headers.authorization ?? "")?.[1];
+        if (!client) {
+          res.statusCode = 401;
+          return void res.end(JSON.stringify({ error: "Invalid or expired token" }));
+        }
+        return void res.end(
+          JSON.stringify({
+            user: { id: `u-${client}`, name: client, color: "#ef4444" },
+            tokenName: `${client}'s client`,
+          }),
+        );
+      }
       const match = /s=(\w+)/.exec(req.headers.cookie ?? "");
       res.setHeader("content-type", "application/json");
       if (!match || signedOut.has(match[1]!)) return void res.end("null");
@@ -376,6 +390,112 @@ describe("collab server", () => {
       } finally {
         await prisma.project.delete({ where: { id: solo.id } });
       }
+    });
+  });
+
+  describe("additions by AI clients", () => {
+    const append = (id: string, body: unknown, bearer: string | null = "jkb_nina") =>
+      fetch(`http://localhost:${collab.address.port}/internal/projects/${id}/note/append`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+
+    async function newProject(name: string) {
+      const project = await prisma.project.create({
+        data: { name, nameNormalized: name.toLowerCase(), statusId, createdById: "u" },
+      });
+      leftovers.push(project.id);
+      return project.id;
+    }
+    const versions = (id: string) =>
+      prisma.noteVersion.findMany({ where: { projectId: id }, orderBy: { createdAt: "asc" } });
+
+    const stored = async (id: string, text: string) =>
+      JSON.stringify(
+        (await prisma.noteDocument.findUnique({ where: { projectId: id } }))?.json,
+      ).includes(text);
+
+    it("refuses requests without a good token, a project or a valid text", async () => {
+      expect((await append(projectId, { markdown: "x" }, null)).status).toBe(401);
+      expect((await append(projectId, { markdown: "x" }, "nope")).status).toBe(401);
+      expect((await append("missing", { markdown: "x" })).status).toBe(404);
+      expect((await append(projectId, { markdown: " " })).status).toBe(400);
+      expect((await append(projectId, { markdown: "à".repeat(11_000) })).status).toBe(400);
+      const before = await prisma.noteDocument.findUnique({ where: { projectId } });
+      expect((await append(projectId, { markdown: "x", underHeading: "Nope" })).status).toBe(400);
+      expect(await prisma.noteDocument.findUnique({ where: { projectId } })).toEqual(before);
+    });
+
+    it("writes into a note nobody has open, keeping what was there as a version", async () => {
+      const id = await newProject(`Collab append ${run}`);
+      await prisma.noteDocument.create({
+        data: {
+          projectId: id,
+          json: {
+            type: "doc",
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Imported" }] }],
+          },
+        },
+      });
+
+      const res = await append(id, { markdown: "- [ ] call the supplier" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ position: "end", added: "- [ ] call the supplier\n" });
+
+      const note = await prisma.noteDocument.findUniqueOrThrow({ where: { projectId: id } });
+      expect(JSON.stringify(note.json)).toContain("call the supplier");
+      expect(note.updatedBy).toBe("u-nina");
+      const [before] = await versions(id);
+      expect(before).toMatchObject({ reason: "pre_ai", createdBy: "u-nina" });
+      expect(JSON.stringify(before!.json)).not.toContain("call the supplier");
+      expect(
+        await prisma.activity.findFirst({ where: { projectId: id, type: "note.appended" } }),
+      ).toMatchObject({ userId: "u-nina", payload: { via: "mcp", token: "nina's client" } });
+    });
+
+    it("shows the text at once to whoever has the note open", async () => {
+      const id = await newProject(`Collab live ${run}`);
+      const anna = connect({ cookie: "s=anna", name: noteDocumentName(id) });
+      expect(await anna.outcome).toBe("synced");
+      paragraph(anna.doc, "By Anna");
+      await until(async () => (await versions(id)).length === 1);
+      paragraph(anna.doc, "Also by Anna");
+      await until(async () =>
+        JSON.stringify(
+          (await prisma.noteDocument.findUnique({ where: { projectId: id } }))?.json,
+        ).includes("Also by Anna"),
+      );
+
+      expect((await append(id, { markdown: "First addition", position: "top" })).status).toBe(200);
+      await until(() => JSON.stringify(ydocToJson(anna.doc)).includes("First addition"));
+      expect(ydocToJson(anna.doc).content?.map((n) => n.content?.[0]?.text)).toEqual([
+        "First addition",
+        "By Anna",
+        "Also by Anna",
+      ]);
+      // A second addition soon after does not save another version.
+      expect((await append(id, { markdown: "Second addition" })).status).toBe(200);
+      expect((await versions(id)).map((v) => v.reason)).toEqual(["auto", "pre_ai"]);
+
+      // Once the person has typed again, the next addition saves what they wrote first.
+      paragraph(anna.doc, "After");
+      await until(() => stored(id, "After"));
+      expect((await append(id, { markdown: "Third addition" })).status).toBe(200);
+      const saved = (await versions(id)).filter((v) => v.reason === "pre_ai");
+      expect(saved).toHaveLength(2);
+      expect(JSON.stringify(saved[1]!.json)).toContain("After");
+      await until(async () => {
+        const json = JSON.stringify(
+          (await prisma.noteDocument.findUnique({ where: { projectId: id } }))?.json,
+        );
+        return ["First addition", "Second addition", "After", "Third addition"].every((t) =>
+          json.includes(t),
+        );
+      });
     });
   });
 });
