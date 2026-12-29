@@ -10,9 +10,11 @@ import { listCalendars } from "../calendars";
 import { listCards, type CardDto } from "../cards";
 import { listLabels, listStatuses } from "../catalog";
 import { badRequest, HttpError, notFound } from "../errors";
+import { folderPathMap } from "../folders";
 import { searchEverything } from "../search";
 import { EXTERNAL_EVENT_CAP, listExternalEvents } from "../sources";
 import { listUnscheduled, suggestProjects } from "../suggest";
+import { listTemplates } from "../templates";
 import { getWorkspace } from "../workspace";
 import { addDays, inRange, parseRange, queryWindow, spanOut, toLocal } from "./time";
 
@@ -27,7 +29,7 @@ const PROJECT_CARD_LIMIT = 50;
 const boundary = (text: string, length: number) =>
   /[\uD800-\uDBFF]/.test(text.charAt(length - 1)) ? length - 1 : length;
 
-const cut = (text: string, length = SHORT_TEXT) =>
+export const cut = (text: string, length = SHORT_TEXT) =>
   text.length > length ? `${text.slice(0, boundary(text, length))}…` : text;
 
 export interface Page {
@@ -44,7 +46,7 @@ export function paginate<T>(items: T[], { limit, offset }: Page) {
   };
 }
 
-const timeZoneOf = async (db: PrismaClient) => (await getWorkspace(db)).timeZone;
+export const timeZoneOf = async (db: PrismaClient) => (await getWorkspace(db)).timeZone;
 
 function rangeOf(from: string, to: string, timeZone: string) {
   const range = parseRange(from, to, timeZone);
@@ -81,11 +83,13 @@ const people = (db: PrismaClient) =>
 
 /** The ids that filters take. Deactivated accounts are not offered. */
 export async function reference(db: PrismaClient) {
-  const [calendars, statuses, labels, users] = await Promise.all([
+  const [calendars, statuses, labels, users, templates, folders] = await Promise.all([
     listCalendars(db),
     listStatuses(db),
     listLabels(db),
     people(db),
+    listTemplates(db),
+    folderPathMap(db),
   ]);
   return {
     calendars: calendars.map((c) => ({
@@ -98,10 +102,13 @@ export async function reference(db: PrismaClient) {
     statuses: statuses.map((s) => ({ id: s.id, name: s.name, isDone: s.isDone })),
     labels: labels.map((l) => ({ id: l.id, name: l.name })),
     people: users.filter((u) => !u.deactivatedAt).map((u) => ({ id: u.id, name: u.name })),
+    templates: templates.map((t) => ({ id: t.id, name: cut(t.name) })),
+    // Folders of the project tree, each named by its path from the top.
+    folders: [...folders].map(([id, path]) => ({ id, path: cut(path.join(" / ")) })),
   };
 }
 
-function cardOut(card: CardDto, timeZone: string, names: Map<string, string>) {
+export function cardOut(card: CardDto, timeZone: string, names: Map<string, string>) {
   return {
     id: card.id,
     title: cut(card.title || card.projectName),
@@ -117,7 +124,7 @@ function cardOut(card: CardDto, timeZone: string, names: Map<string, string>) {
   };
 }
 
-const namesById = async (db: PrismaClient) =>
+export const namesById = async (db: PrismaClient) =>
   new Map((await people(db)).map((u) => [u.id, u.name]));
 
 export interface CardFilters extends Page {

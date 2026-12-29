@@ -63,4 +63,6 @@ export const LIMITS = {
   // Requests of one AI client token, handshakes included.
   mcp: { name: "mcp", limit: 120, windowMs: MINUTE },
   mcpTool: { name: "mcp-tool", limit: 120, windowMs: MINUTE },
+  // Tool calls that change the board.
+  mcpWrite: { name: "mcp-write", limit: 300, windowMs: 60 * MINUTE },
 } satisfies Record<string, RateLimitRule>;

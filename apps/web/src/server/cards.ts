@@ -9,6 +9,7 @@ import { insertProject } from "./projects";
 import { replaceRelations } from "./relations";
 import type { StorageDriver } from "./storage";
 import { notifyBoardChanged } from "./notify";
+import { viaPayload, type Via } from "./via";
 
 /** A source calendar holds the read-only events of its source, never cards. */
 function assertHoldsCards(calendar: { kind: string }) {
@@ -46,6 +47,7 @@ function toCardDto(card: CardRecord) {
     },
     calendar: card.calendar,
     progress: card.progress,
+    editedViaAi: card.editedViaAi,
     labels: card.labels.map(({ label }) => ({
       id: label.id,
       name: label.name,
@@ -80,7 +82,7 @@ export async function createCard(
   db: PrismaClient,
   input: CardCreateInput,
   userId: string,
-  deps: { storage?: StorageDriver } = {},
+  deps: { storage?: StorageDriver; via?: Via } = {},
 ) {
   const newProjectId = randomUUID();
   let clone: PreparedClone | null = null;
@@ -138,6 +140,7 @@ export async function createCard(
           },
           userId,
           clone,
+          deps.via,
         );
         projectId = made.projectId;
         createdProject = true;
@@ -168,6 +171,7 @@ export async function createCard(
           allDay: input.allDay,
           shortNotes: input.shortNotes ?? null,
           createdById: userId,
+          editedViaAi: Boolean(deps.via),
           statusId: start.statusId,
           progress: start.progress,
           labels: { create: start.labelIds.map((labelId) => ({ labelId })) },
@@ -176,7 +180,12 @@ export async function createCard(
         include: cardInclude,
       });
       await tx.activity.create({
-        data: { projectId, userId, type: "card.created", payload: { cardId: card.id } },
+        data: {
+          projectId,
+          userId,
+          type: "card.created",
+          payload: { cardId: card.id, ...viaPayload(deps.via) },
+        },
       });
       await notifyBoardChanged(tx, "card", card.id);
       return { card: toCardDto(card), createdProject };
@@ -213,6 +222,7 @@ export async function updateCard(
   id: string,
   input: CardUpdateInput,
   userId: string,
+  via?: Via,
 ) {
   return db.$transaction(async (tx) => {
     const existing = await tx.card.findUnique({ where: { id } });
@@ -236,6 +246,8 @@ export async function updateCard(
       where: { id },
       data: {
         ...fields,
+        // The mark says who made the latest change: a change by hand takes it away.
+        editedViaAi: Boolean(via),
         ...replaceRelations({ labelIds, memberIds }),
       },
       include: cardInclude,
@@ -248,11 +260,69 @@ export async function updateCard(
         projectId: card.projectId,
         userId,
         type: "card.updated",
-        payload: { cardId: id, fields: Object.keys(input) },
+        payload: { cardId: id, fields: Object.keys(input), ...viaPayload(via) },
       },
     });
     await notifyBoardChanged(tx, "card", id);
     return toCardDto(card);
+  });
+}
+
+type CardSpan = { start: Date; end: Date; allDay: boolean };
+
+/**
+ * Moves together the cards of a project that start from a given moment on: all of them or none.
+ * All-day cards are calendar days, so they are compared with `fromDay` (a UTC midnight).
+ */
+export async function shiftProjectCards(
+  db: PrismaClient,
+  projectId: string,
+  options: {
+    from: Date;
+    fromDay: Date;
+    max: number;
+    move: (card: CardSpan) => { start: Date; end: Date };
+  },
+  userId: string,
+  via?: Via,
+) {
+  return db.$transaction(async (tx) => {
+    const found = await tx.card.findMany({
+      where: {
+        projectId,
+        OR: [
+          { allDay: true, start: { gte: options.fromDay } },
+          { allDay: false, start: { gte: options.from } },
+        ],
+      },
+      include: cardInclude,
+      orderBy: { start: "asc" },
+      take: options.max + 1,
+    });
+    if (found.length > options.max) {
+      throw conflict(
+        `More than ${options.max} cards would move: choose a later "from" date to move fewer`,
+      );
+    }
+    const moved: { before: CardDto; after: CardDto }[] = [];
+    for (const card of found) {
+      const after = await tx.card.update({
+        where: { id: card.id },
+        data: { ...options.move(card), editedViaAi: Boolean(via) },
+        include: cardInclude,
+      });
+      await tx.activity.create({
+        data: {
+          projectId,
+          userId,
+          type: "card.updated",
+          payload: { cardId: card.id, fields: ["start", "end"], ...viaPayload(via) },
+        },
+      });
+      moved.push({ before: toCardDto(card), after: toCardDto(after) });
+    }
+    if (moved.length > 0) await notifyBoardChanged(tx, "project", projectId);
+    return moved;
   });
 }
 

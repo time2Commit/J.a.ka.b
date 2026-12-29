@@ -122,6 +122,7 @@
     }
   },
   "Common": {
+    "editedViaAi": "Ultima modifica tramite AI",
     "save": "Salva",
     "cancel": "Annulla",
     "delete": "Elimina",
@@ -327,7 +328,7 @@
     "sourceCalendarDelete": "Scollega la sua fonte per eliminare questo calendario",
     "aiAccess": {
       "title": "Accesso AI",
-      "help": "Token personali per collegare client di intelligenza artificiale a questa board. Un token agisce come te, con i permessi di un membro, mai di un amministratore. Per ora un client collegato può solo leggere: le modifiche arrivano con i prossimi aggiornamenti.",
+      "help": "Token personali per collegare client di AI a questa board. Un token agisce come te, con i permessi di un membro, mai di un amministratore. Un client può leggere e, con il permesso di scrittura, creare e modificare card e progetti. Non può eliminare nulla né, per ora, modificare le note.",
       "endpoint": "Indirizzo per i client (MCP)",
       "enabled": "Consenti l'accesso con i token (per tutto il workspace)",
       "disabledHint": "L'accesso è spento: nessun token funziona finché non lo attivi.",

@@ -68,6 +68,12 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 }
 
+/** The same wall clock time `days` days later, whatever the clocks did in between. */
+export function addLocalDays(instant: Date, days: number, timeZone: string): Date | null {
+  const local = toLocal(instant, timeZone);
+  return parseLocal(addDays(local.slice(0, 10), days) + local.slice(10), timeZone)?.instant ?? null;
+}
+
 export interface Range {
   /** Timed entries overlap `[from, to)`. */
   from: Date;
