@@ -75,6 +75,12 @@ describe("markdownToNoteBlocks", () => {
     ],
     ["a very long run of spaces", `a${" ".repeat(5_000)}b`],
     ["many heavy paragraphs", `${"*a_".repeat(1_000)}\n\n`.repeat(20)],
+    ["heavy paragraphs with Windows line ends", `${"*a_".repeat(50)}\r\n`.repeat(400)],
+    [
+      "a huge table with Windows line ends",
+      `${"|a".repeat(300)}|\r\n${"|-".repeat(300)}|\r\n${"x\r\n".repeat(300)}`,
+    ],
+    ["spaces split by null characters", `a${`${" ".repeat(900)}\0`.repeat(5)}b`],
   ])("refuses %s", (_name, markdown) => {
     expect(() => markdownToNoteBlocks(markdown)).toThrow(NoteMarkdownError);
   });
@@ -87,6 +93,12 @@ describe("markdownToNoteBlocks", () => {
     const long = section.repeat(2_000) + "- [ ] one more **thing**\n".repeat(1_500);
     expect(long.length).toBeGreaterThan(300_000);
     expect(markdownToNoteBlocks(long).length).toBeGreaterThan(10_000);
+    // Code is not read for formatting, and every list item is read on its own.
+    const code = `\`\`\`\n${"my_var_name = other_var_name\n".repeat(5_000)}\`\`\``;
+    expect(() => markdownToNoteBlocks(code)).not.toThrow();
+    const list = "- [ ] **call** the _supplier_\n".repeat(5_000);
+    expect(() => markdownToNoteBlocks(list)).not.toThrow();
+    expect(() => markdownToNoteBlocks(long.replaceAll("\n", "\r\n"))).not.toThrow();
     // Lines with pipes are no table without the line of dashes under a header.
     expect(() => markdownToNoteBlocks("a | b | c | d\n".repeat(20_000))).not.toThrow();
   });
