@@ -69,14 +69,33 @@ describe("markdownToNoteBlocks", () => {
     ["very deep quotes", ">".repeat(20_000)],
     ["runs of delimiters", "*a_".repeat(7_000)],
     ["a huge table", `${"|a".repeat(2_000)}|\n${"|-".repeat(2_000)}|\n${"x\n".repeat(4_000)}`],
+    [
+      "a huge table in a list",
+      `- ${"|a".repeat(300)}|\n  ${"|-".repeat(300)}|\n${"x\n".repeat(300)}`,
+    ],
+    ["a very long run of spaces", `a${" ".repeat(5_000)}b`],
+    ["many heavy paragraphs", `${"*a_".repeat(1_000)}\n\n`.repeat(20)],
   ])("refuses %s", (_name, markdown) => {
     expect(() => markdownToNoteBlocks(markdown)).toThrow(NoteMarkdownError);
   });
 
-  it("parses the largest accepted text quickly", () => {
+  it("takes a long note with plenty of formatting, tables and pipes", () => {
+    const section =
+      "## Part\n\nSome **bold** and _italic_ with a [link](https://example.com).\n\n" +
+      "- [ ] **call** the supplier\n- [x] done\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n" +
+      "Run `a | b | c` then check.\n\n";
+    const long = section.repeat(2_000) + "- [ ] one more **thing**\n".repeat(1_500);
+    expect(long.length).toBeGreaterThan(300_000);
+    expect(markdownToNoteBlocks(long).length).toBeGreaterThan(10_000);
+    // Lines with pipes are no table without the line of dashes under a header.
+    expect(() => markdownToNoteBlocks("a | b | c | d\n".repeat(20_000))).not.toThrow();
+  });
+
+  it("parses texts made to be slow quickly, or refuses them", () => {
     const started = Date.now();
     for (const text of [
-      "*a_".repeat(1_000),
+      "*a_".repeat(4_000),
+      "|".repeat(100_000) + "x",
       "[".repeat(2_000),
       "- ".repeat(10_000),
       "|a|\n".repeat(5_000),

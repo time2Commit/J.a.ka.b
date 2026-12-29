@@ -8,7 +8,7 @@ import {
 import type { Hocuspocus } from "@hocuspocus/server";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import * as Y from "yjs";
-import { noteAppendSchema, versionCreateSchema } from "@jakab/shared";
+import { NOTE_APPEND_MAX_BODY, noteAppendSchema, versionCreateSchema } from "@jakab/shared";
 import { ZodError } from "zod";
 import { appendToNote, insertionIndex, noteFingerprint, PlaceError } from "./append";
 import { authenticate, type AuthContext, type NoteTokenChecker, type SessionFetcher } from "./auth";
@@ -88,8 +88,8 @@ async function handleDisconnect(
   send(res, 200, { closed });
 }
 
-/** Room for the longest text of an addition, however JSON escapes it. */
-const APPEND_MAX_BODY = 128 * 1024;
+/** Characters of the added text that the answer repeats: it goes back to the model. */
+const ADDED_PREVIEW = 1_000;
 /** One version before the additions of a burst: further ones within this time do not add more. */
 const AI_VERSION_INTERVAL_MS = 10 * 60 * 1000;
 /** What each note said after its last addition (in memory: after a restart a version is taken). */
@@ -118,6 +118,10 @@ async function saveBeforeAddition(
   await createVersion(db, { ...input, reason: "pre_ai", authors: takeAuthors() });
 }
 
+/** The start of a text, never ending in half of a character made of two units (an emoji). */
+const preview = (text: string, length: number) =>
+  text.length > length ? `${text.slice(0, length).replace(/[\uD800-\uDBFF]$/, "")}…` : text;
+
 /**
  * Adds text to a note for an AI client. The web app forwards the client's token, which is checked
  * by asking the web app itself (permission and rate limit included).
@@ -137,9 +141,14 @@ async function handleAppend(
   if (!checked.ok) throw new RequestError(checked.status, checked.error);
   const { user, tokenName } = checked;
 
-  const { markdown, ...place } = noteAppendSchema.parse(await readJson(req, APPEND_MAX_BODY));
-  if (!(await deps.db.project.findUnique({ where: { id: projectId }, select: { id: true } }))) {
-    throw new RequestError(404, "Project not found");
+  const { markdown, ...place } = noteAppendSchema.parse(await readJson(req, NOTE_APPEND_MAX_BODY));
+  const project = await deps.db.project.findUnique({
+    where: { id: projectId },
+    select: { archivedAt: true },
+  });
+  if (!project) throw new RequestError(404, "Project not found");
+  if (project.archivedAt) {
+    throw new RequestError(409, "This project is archived: it can be read but not changed");
   }
   const blocks = attributeBlocks(markdownToNoteBlocks(markdown), user.id, Date.now());
 
@@ -176,7 +185,12 @@ async function handleAppend(
     // Stores the note: who reads it after this answer finds the new text.
     await connection.disconnect();
   }
-  send(res, 200, { ...place, added: jsonToMarkdown({ type: "doc", content: blocks }) });
+  const added = jsonToMarkdown({ type: "doc", content: blocks });
+  send(res, 200, {
+    ...place,
+    addedCharacters: added.length,
+    added: preview(added, ADDED_PREVIEW),
+  });
 }
 
 interface Dependencies {

@@ -419,12 +419,34 @@ describe("collab server", () => {
         (await prisma.noteDocument.findUnique({ where: { projectId: id } }))?.json,
       ).includes(text);
 
+    it("adds a very long text, and more after it", async () => {
+      const id = await newProject(`Collab long ${run}`);
+      const paragraph = "Una **lunga** riga con [link](https://example.com), così com'è.\n\n";
+      const long = paragraph.repeat(Math.floor(500_000 / paragraph.length));
+      for (const markdown of [long, `${long.slice(0, -2)} fine-seconda`]) {
+        const res = await append(id, { markdown });
+        expect(res.status).toBe(200);
+        const answer = (await res.json()) as { added: string; addedCharacters: number };
+        expect(answer.added.length).toBeLessThanOrEqual(1_001);
+        expect(answer.addedCharacters).toBeGreaterThan(400_000);
+      }
+      expect(await stored(id, "fine-seconda")).toBe(true);
+    }, 120_000);
+
+    it("changes nothing in an archived project", async () => {
+      const id = await newProject(`Collab archived ${run}`);
+      await prisma.project.update({ where: { id }, data: { archivedAt: new Date() } });
+      const res = await append(id, { markdown: "x" });
+      expect(res.status).toBe(409);
+      expect(await prisma.noteDocument.findUnique({ where: { projectId: id } })).toBeNull();
+    });
+
     it("refuses requests without a good token, a project or a valid text", async () => {
       expect((await append(projectId, { markdown: "x" }, null)).status).toBe(401);
       expect((await append(projectId, { markdown: "x" }, "nope")).status).toBe(401);
       expect((await append("missing", { markdown: "x" })).status).toBe(404);
       expect((await append(projectId, { markdown: " " })).status).toBe(400);
-      expect((await append(projectId, { markdown: "à".repeat(11_000) })).status).toBe(400);
+      expect((await append(projectId, { markdown: "à".repeat(500_001) })).status).toBe(400);
       const before = await prisma.noteDocument.findUnique({ where: { projectId } });
       expect((await append(projectId, { markdown: "x", underHeading: "Nope" })).status).toBe(400);
       expect(await prisma.noteDocument.findUnique({ where: { projectId } })).toEqual(before);
@@ -444,7 +466,11 @@ describe("collab server", () => {
 
       const res = await append(id, { markdown: "- [ ] call the supplier" });
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ position: "end", added: "- [ ] call the supplier\n" });
+      expect(await res.json()).toEqual({
+        position: "end",
+        added: "- [ ] call the supplier\n",
+        addedCharacters: 24,
+      });
 
       const note = await prisma.noteDocument.findUniqueOrThrow({ where: { projectId: id } });
       expect(JSON.stringify(note.json)).toContain("call the supplier");

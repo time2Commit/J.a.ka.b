@@ -278,8 +278,8 @@ export const workspaceUpdateSchema = z
  */
 export const API_TOKEN_SCOPES = ["read", "write", "notes"] as const;
 export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
-/** How long a new token may last, in days; a token without one never expires. */
-export const API_TOKEN_LIFETIMES_DAYS = [30, 90, 365] as const;
+/** Longest life in days that a new token may be given; a token without one never expires. */
+export const API_TOKEN_MAX_DAYS = 3650;
 export const apiTokenCreateSchema = z.object({
   name: z.string().trim().min(1).max(60),
   // "read" is added whatever was asked, and the order is the canonical one.
@@ -288,10 +288,7 @@ export const apiTokenCreateSchema = z.object({
     .max(API_TOKEN_SCOPES.length)
     .default([])
     .transform((scopes) => API_TOKEN_SCOPES.filter((s) => s === "read" || scopes.includes(s))),
-  expiresInDays: z
-    .union(API_TOKEN_LIFETIMES_DAYS.map((days) => z.literal(days)))
-    .nullable()
-    .default(null),
+  expiresInDays: z.number().int().min(1).max(API_TOKEN_MAX_DAYS).nullable().default(null),
 });
 export type ApiTokenCreateInput = z.infer<typeof apiTokenCreateSchema>;
 export const aiAccessSwitchSchema = z.object({ enabled: z.boolean() });
@@ -312,8 +309,16 @@ export const userPreferencesSchema = z
   .partial();
 export type UserPreferencesInput = z.infer<typeof userPreferencesSchema>;
 
-/** Largest text that one addition to a note may carry, in bytes. */
-export const NOTE_APPEND_MAX_BYTES = 20 * 1024;
+/**
+ * Longest text that one addition to a note may carry, in characters: far more than a model writes
+ * in one call, so that it only stops abuse. A note has no size limit of its own.
+ */
+export const NOTE_APPEND_MAX_CHARS = 500_000;
+/**
+ * Largest request body that carries such a text: every character may be sent as a six byte JSON
+ * escape (`\u00e0`).
+ */
+export const NOTE_APPEND_MAX_BODY = 4 * 1024 * 1024;
 
 /** Text that an AI client adds to a note. */
 export const noteAppendSchema = z
@@ -323,8 +328,8 @@ export const noteAppendSchema = z
       .string()
       .transform((text) => text.replace(/^\s*\n/, "").trimEnd())
       .refine((text) => text.length > 0, { message: "There is no text to add" })
-      .refine((text) => new TextEncoder().encode(text).length <= NOTE_APPEND_MAX_BYTES, {
-        message: "Too long: at most 20 KB in one call",
+      .refine((text) => text.length <= NOTE_APPEND_MAX_CHARS, {
+        message: `Too long: at most ${NOTE_APPEND_MAX_CHARS} characters in one call, add the rest with another`,
       }),
     position: z.enum(["end", "top"]).default("end"),
     underHeading: z.string().trim().min(1).max(200).optional(),

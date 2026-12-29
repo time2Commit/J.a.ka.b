@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  API_TOKEN_LIFETIMES_DAYS,
+  API_TOKEN_MAX_DAYS,
   API_TOKEN_SCOPES,
   type ApiTokenCreateInput,
   type ApiTokenScope,
@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { copyFromField } from "./copy-text";
 import { SectionCard } from "./section-card";
@@ -165,7 +164,9 @@ function CreateTokenForm({ onCreated }: { onCreated: (token: string) => void }) 
   const t = useTranslations("Settings.aiAccess");
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiTokenScope[]>(["read"]);
-  const [lifetime, setLifetime] = useState("");
+  // No choice is made for the person: a token that never expires is one they asked for.
+  const [expiry, setExpiry] = useState<"never" | "days" | null>(null);
+  const [days, setDays] = useState("");
   const create = useAiAccessMutation(
     (input: ApiTokenCreateInput) =>
       api<{ token: string }>("/api/ai-access/tokens", { method: "POST", json: input }),
@@ -178,7 +179,7 @@ function CreateTokenForm({ onCreated }: { onCreated: (token: string) => void }) 
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const expiresInDays = API_TOKEN_LIFETIMES_DAYS.find((d) => String(d) === lifetime) ?? null;
+        const expiresInDays = expiry === "days" ? Number(days) : null;
         create.mutate(
           { name, scopes, expiresInDays },
           {
@@ -188,40 +189,63 @@ function CreateTokenForm({ onCreated }: { onCreated: (token: string) => void }) 
               create.reset();
               setName("");
               setScopes(["read"]);
-              setLifetime("");
+              setExpiry(null);
+              setDays("");
             },
           },
         );
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="token-name">{t("tokenName")}</Label>
-          <Input
-            id="token-name"
-            value={name}
-            placeholder={t("tokenNamePlaceholder")}
-            maxLength={60}
-            onChange={(event) => setName(event.target.value)}
-            required
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="token-lifetime">{t("lifetime")}</Label>
-          <Select
-            id="token-lifetime"
-            value={lifetime}
-            onChange={(event) => setLifetime(event.target.value)}
-          >
-            <option value="">{t("noExpiry")}</option>
-            {API_TOKEN_LIFETIMES_DAYS.map((days) => (
-              <option key={days} value={days}>
-                {t("days", { days })}
-              </option>
-            ))}
-          </Select>
-        </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="token-name">{t("tokenName")}</Label>
+        <Input
+          id="token-name"
+          className="sm:max-w-sm"
+          value={name}
+          placeholder={t("tokenNamePlaceholder")}
+          maxLength={60}
+          onChange={(event) => setName(event.target.value)}
+          required
+        />
       </div>
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 text-sm font-medium">{t("expiry")}</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name="token-expiry"
+            required
+            checked={expiry === "never"}
+            onChange={() => setExpiry("never")}
+          />
+          {t("noExpiry")}
+        </label>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="token-expiry"
+              checked={expiry === "days"}
+              onChange={() => setExpiry("days")}
+            />
+            {t("expiresAfter")}
+          </label>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={API_TOKEN_MAX_DAYS}
+            step={1}
+            className="w-24"
+            aria-label={t("expiryDays")}
+            value={days}
+            required={expiry === "days"}
+            disabled={expiry !== "days"}
+            onChange={(event) => setDays(event.target.value)}
+          />
+          <span>{t("daysUnit")}</span>
+        </div>
+      </fieldset>
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1.5 text-sm font-medium">{t("permissions")}</legend>
         {API_TOKEN_SCOPES.map((scope) => (
@@ -240,7 +264,11 @@ function CreateTokenForm({ onCreated }: { onCreated: (token: string) => void }) 
           </label>
         ))}
       </fieldset>
-      <Button type="submit" className="w-fit" disabled={create.isPending || !name.trim()}>
+      <Button
+        type="submit"
+        className="w-fit"
+        disabled={create.isPending || !name.trim() || !expiry}
+      >
         {t("create")}
       </Button>
     </form>

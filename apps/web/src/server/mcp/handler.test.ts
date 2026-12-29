@@ -345,6 +345,47 @@ describe("MCP access", () => {
     expect((await ask("jkb_nope")).status).toBe(401);
   });
 
+  it("lets a very long addition through, however the client escapes it", async () => {
+    const writer = await createApiToken(
+      prisma,
+      adminId,
+      apiTokenCreateSchema.parse({ name: `Long ${run}`, scopes: ["notes"] }),
+    );
+    // Every character as a six byte escape, as some clients send what is not ASCII.
+    const append = async (bearer: string, length: number) => {
+      const response = await handleMcpRequest(
+        db,
+        new Request(URL_, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${bearer}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name: "append_to_note",
+              arguments: { project: `missing ${run}`, markdown: "MARK" },
+            },
+          }).replace("MARK", "\\u00e0".repeat(length)),
+        }),
+        { origin: ORIGIN },
+      );
+      return { status: response.status, text: await response.text() };
+    };
+    // The tool runs: only the project is not there.
+    const accepted = await append(writer.token, 500_000);
+    expect(accepted.status).toBe(200);
+    expect(accepted.text).toContain("No project has");
+    const tooLong = await append(writer.token, 500_001);
+    expect(tooLong.text).toContain("500000");
+    // Tokens that cannot write in notes keep the small limit.
+    expect((await append(token, 20_000)).status).toBe(413);
+  });
+
   it("limits the requests of one token", async () => {
     const busy = await newToken();
     const headers = { authorization: `Bearer ${busy.token}` };

@@ -78,10 +78,17 @@ describe("apiTokenCreateSchema", () => {
       "notes",
     ]);
     expect(input().expiresInDays).toBeNull();
+    for (const days of [1, 45, 3650]) {
+      expect(input({ expiresInDays: days }).expiresInDays).toBe(days);
+    }
   });
 
   it("refuses unknown permissions, lifetimes and empty names", () => {
-    for (const over of [{ scopes: ["admin"] }, { expiresInDays: 7 }, { name: "  " }]) {
+    for (const over of [
+      { scopes: ["admin"] },
+      ...[0, -1, 1.5, 3651, "30"].map((expiresInDays) => ({ expiresInDays })),
+      { name: "  " },
+    ]) {
       expect(() => input(over)).toThrow();
     }
   });

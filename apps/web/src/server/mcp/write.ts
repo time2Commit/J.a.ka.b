@@ -158,14 +158,19 @@ async function assertKnown(db: PrismaClient, refs: References, alreadyAssigned: 
 
 const unique = (ids: string[] | undefined) => ids && [...new Set(ids)];
 
-/** A project that new cards may be put in, like the ones the interface offers. */
-async function openProject(db: PrismaClient, reference: string) {
-  const found = await resolveProject(db, reference);
+/** Archived projects do not show in the interface: a client may read them, never change them. */
+async function assertNotArchived(db: PrismaClient, projectId: string) {
   const { archivedAt } = await db.project.findUniqueOrThrow({
-    where: { id: found.id },
+    where: { id: projectId },
     select: { archivedAt: true },
   });
-  if (archivedAt) throw conflict("This project is archived: no cards can be added to it");
+  if (archivedAt) throw conflict("This project is archived: it can be read but not changed");
+}
+
+/** A project named by id or exact name that may be changed. */
+async function openProject(db: PrismaClient, reference: string) {
+  const found = await resolveProject(db, reference);
+  await assertNotArchived(db, found.id);
   return found;
 }
 
@@ -230,6 +235,7 @@ export async function updateCardForClient(
   },
 ) {
   const current = await getCard(db, args.cardId);
+  await assertNotArchived(db, current.projectId);
   await assertKnown(db, args, current.memberIds);
   const timeZone = await timeZoneOf(db);
   const changes = {
@@ -264,7 +270,7 @@ export async function shiftCardsForClient(
   now = new Date(),
 ) {
   if (args.days === 0) throw badRequest("days must not be 0");
-  const { id, name } = await resolveProject(db, args.project);
+  const { id, name } = await openProject(db, args.project);
   const timeZone = await timeZoneOf(db);
   const from = readDate(args.from ?? toLocal(now, timeZone).slice(0, 10), timeZone);
   const to = args.to === undefined ? null : readDate(args.to, timeZone);
@@ -364,7 +370,7 @@ export async function updateProjectForClient(
   writer: Writer,
   args: References & { project: string; progress?: number; folderId?: string | null },
 ) {
-  const { id } = await resolveProject(db, args.project);
+  const { id } = await openProject(db, args.project);
   const current = await getProject(db, id);
   await assertKnown(db, args, current.memberIds);
   if (args.folderId && !(await db.projectFolder.findUnique({ where: { id: args.folderId } }))) {

@@ -336,9 +336,11 @@
       "noTokens": "You have no tokens.",
       "tokenName": "Token name",
       "tokenNamePlaceholder": "For example: local model on the laptop",
-      "lifetime": "Expires after",
-      "noExpiry": "Never",
-      "days": "{days} days",
+      "expiry": "Expiry",
+      "noExpiry": "Never expires",
+      "expiresAfter": "Expires after",
+      "expiryDays": "Days before it expires",
+      "daysUnit": "days",
       "permissions": "Permissions",
       "scopes": {
         "read": {

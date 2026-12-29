@@ -15,7 +15,12 @@ test("an administrator turns AI access on, creates a token shown once and revoke
 
   await page.locator("#token-name").fill("E2E client");
   await page.getByLabel("Create and change cards and projects").check();
-  await page.getByRole("button", { name: "Create token" }).click();
+  // Whether the token expires has to be chosen.
+  const create = page.getByRole("button", { name: "Create token" });
+  await expect(create).toBeDisabled();
+  await page.getByRole("radio", { name: "Expires after" }).check();
+  await page.getByLabel("Days before it expires").fill("45");
+  await create.click();
 
   const dialog = page.getByRole("dialog", { name: "Copy your token now" });
   await expect(dialog.getByRole("textbox", { name: "Token" })).toHaveValue(/^jkb_[\w-]{43}$/);
@@ -25,6 +30,7 @@ test("an administrator turns AI access on, creates a token shown once and revoke
   const list = page.getByRole("list", { name: "Your tokens" });
   await expect(list).toContainText("E2E client");
   await expect(list).toContainText("never used");
+  await expect(list).toContainText("expires");
   await page.reload();
   await expect(list).toContainText("E2E client");
   await expect(page.locator("body")).not.toContainText(token);

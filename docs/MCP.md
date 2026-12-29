@@ -7,7 +7,7 @@ J.a.ka.b offers a [Model Context Protocol](https://modelcontextprotocol.io) serv
 In **Settings → AI access** (administrators only):
 
 1. Turn on access for the workspace (it is off by default).
-2. Create a token, one for each client, and copy it: it is shown only once. Every token can read; tick the permissions to create and change cards and projects, and to add to notes, only for the clients that need them. A read-only token is the safest way to try a new model.
+2. Create a token, one for each client, choose whether it never expires or after how many days it does, and copy it: it is shown only once. Every token can read; tick the permissions to create and change cards and projects, and to add to notes, only for the clients that need them. A read-only token is the safest way to try a new model.
 3. Note the address shown there: `<APP_URL>/api/mcp`. It follows the `APP_URL` of the installation, so use an address that the computer running the client can reach.
 
 A token acts as the person who created it, with a member's rights. Revoke it there at any time; it also stops working if that person is deactivated, has their password reset or is no longer an administrator.
@@ -75,9 +75,9 @@ A token with the notes permission also gets:
 | ---------------- | ------------------------------------------------------------------------------------ |
 | `append_to_note` | Adds Markdown at the end or top of a note, or at the end of the section of a heading |
 
-The added text appears at once for whoever has the note open, is attributed to the owner of the token in “Show authors”, and is logged with the name of the token. Before adding, the note is saved as a version (“Before AI addition”), so it can be restored from the version history; additions made within ten minutes with no edit in between share one. Like automatic versions, after a week only one a day is kept. Headings, lists, checklists, tables, code and `http(s)` links are kept; HTML stays visible text, and images, files and mentions cannot be added. One call takes 20 KB at most. The collaboration server must be running.
+The added text appears at once for whoever has the note open, is attributed to the owner of the token in “Show authors”, and is logged with the name of the token. Before adding, the note is saved as a version (“Before AI addition”), so it can be restored from the version history; additions made within ten minutes with no edit in between share one. Like automatic versions, after a week only one a day is kept. Headings, lists, checklists, tables, code and `http(s)` links are kept; HTML stays visible text, and images, files and mentions cannot be added. One call takes up to 500,000 characters, and a note can keep growing with further calls; the answer repeats only the start of what was added. Text made to stall the parser is refused: thousands of `*` or `_` with no empty line in between, more than 1,000 spaces in a row, or tables of more than 50,000 cells. The collaboration server must be running.
 
-Dates are given and returned in the time zone of the workspace: `2027-01-15` for a day, `2027-01-15T09:30` for a time. A project can be named by its id or exact name; when the name is not exact the tool lists the close ones instead of choosing.
+Dates are given and returned in the time zone of the workspace: `2027-01-15` for a day, `2027-01-15T09:30` for a time. A project can be named by its id or exact name; when the name is not exact the tool lists the close ones instead of choosing. Archived projects can be read but not changed.
 
 Small local models choose tools less reliably than large ones: try them first on questions whose answer you know.
 

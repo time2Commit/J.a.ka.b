@@ -1,11 +1,12 @@
 import type { PrismaClient } from "@jakab/db";
+import { NOTE_APPEND_MAX_BODY } from "@jakab/shared";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { authenticateApiToken } from "../api-tokens";
 import { HttpError, TooManyRequests } from "../errors";
 import { limiterFor, LIMITS } from "../rate-limit";
 import { createJakabServer } from "./server";
 
-/** The tools take a few short arguments. */
+/** The tools take a few short arguments, apart from the text added to a note. */
 const MAX_BODY = 64 * 1024;
 
 export function refusal(error: unknown) {
@@ -38,7 +39,7 @@ export async function handleMcpRequest(
 
     const handler = createMcpHandler(() => createJakabServer(db, actor, req), {
       maxSubscriptions: 0,
-      maxRequestBodySize: MAX_BODY,
+      maxRequestBodySize: actor.scopes.includes("notes") ? NOTE_APPEND_MAX_BODY : MAX_BODY,
       // 2025-era clients are served too, one request at a time.
       legacy: "stateless",
       onerror: (error) => console.warn("MCP:", error.message),
