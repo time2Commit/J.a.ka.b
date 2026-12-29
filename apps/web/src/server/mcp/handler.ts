@@ -36,7 +36,7 @@ export async function handleMcpRequest(
     if (!allowed) throw new TooManyRequests(Math.max(1, Math.ceil(retryAfterMs / 1000)));
     if (!actor.scopes.includes("read")) throw new HttpError(403, "This token cannot read");
 
-    const handler = createMcpHandler(() => createJakabServer(db, actor.tokenId), {
+    const handler = createMcpHandler(() => createJakabServer(db, actor), {
       maxSubscriptions: 0,
       maxRequestBodySize: MAX_BODY,
       // 2025-era clients are served too, one request at a time.

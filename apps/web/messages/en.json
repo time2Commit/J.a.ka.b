@@ -122,6 +122,7 @@
     }
   },
   "Common": {
+    "editedViaAi": "Last changed through AI",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -327,7 +328,7 @@
     "sourceCalendarDelete": "Disconnect its source to remove this calendar",
     "aiAccess": {
       "title": "AI access",
-      "help": "Personal tokens for connecting AI clients to this board. A token acts as you, with a member's permissions, never an administrator's. For now a connected client can only read: making changes arrives with following updates.",
+      "help": "Personal tokens for connecting AI clients to this board. A token acts as you, with a member's permissions, never an administrator's. A client can read, and with the write permission create and change cards and projects. It cannot delete anything or change notes yet.",
       "endpoint": "Address for the clients (MCP)",
       "enabled": "Allow access with tokens (for the whole workspace)",
       "disabledHint": "Access is off: no token works until you turn it on.",

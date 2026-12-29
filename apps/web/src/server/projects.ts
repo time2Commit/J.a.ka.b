@@ -14,6 +14,7 @@ import { notifyBoardChanged } from "./notify";
 import { replaceRelations } from "./relations";
 import type { StorageDriver } from "./storage";
 import { parseDefaults } from "./templates";
+import { viaPayload, type Via } from "./via";
 
 const projectInclude = { labels: true, members: true } as const;
 
@@ -39,6 +40,7 @@ export async function updateProject(
   id: string,
   input: ProjectUpdateInput,
   userId: string,
+  via?: Via,
 ) {
   return db.$transaction(async (tx) => {
     if (!(await tx.project.findUnique({ where: { id }, select: { id: true } }))) {
@@ -59,7 +61,7 @@ export async function updateProject(
         projectId: id,
         userId,
         type: "project.updated",
-        payload: { fields: Object.keys(input) },
+        payload: { fields: Object.keys(input), ...viaPayload(via) },
       },
     });
     await notifyBoardChanged(tx, "project", id);
@@ -89,6 +91,7 @@ export async function insertProject(
   },
   userId: string,
   clone: PreparedClone | null = null,
+  via?: Via,
 ) {
   const name = input.name;
   const nameNormalized = normalizeProjectName(name);
@@ -151,6 +154,7 @@ export async function insertProject(
         name,
         ...(template && { templateId: template.id }),
         ...(input.cloneFromProjectId && { clonedFrom: input.cloneFromProjectId }),
+        ...viaPayload(via),
       },
     },
   });
@@ -158,7 +162,12 @@ export async function insertProject(
 }
 
 /** "New project": a project and its note without any card; it shows under "To schedule". */
-export async function createProject(db: PrismaClient, input: ProjectCreateInput, userId: string) {
+export async function createProject(
+  db: PrismaClient,
+  input: ProjectCreateInput,
+  userId: string,
+  via?: Via,
+) {
   return db.$transaction(async (tx) => {
     const { projectId } = await insertProject(
       tx,
@@ -169,6 +178,8 @@ export async function createProject(db: PrismaClient, input: ProjectCreateInput,
         folderId: input.folderId ?? null,
       },
       userId,
+      null,
+      via,
     );
     await notifyBoardChanged(tx, "project", projectId);
     return getProjectIn(tx, projectId);

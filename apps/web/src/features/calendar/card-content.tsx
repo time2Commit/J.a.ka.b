@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { FileText, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { CardDto, Member } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -68,6 +68,16 @@ export function CardContent({
       <div className="flex min-w-0 items-center gap-1">
         <FileText className="size-3 shrink-0 opacity-60" aria-hidden />
         <span className="truncate font-semibold">{card.projectName}</span>
+        {card.editedViaAi && (
+          <span
+            role="img"
+            aria-label={common("editedViaAi")}
+            title={common("editedViaAi")}
+            className="ml-auto shrink-0 opacity-70"
+          >
+            <Sparkles className="size-3" aria-hidden />
+          </span>
+        )}
       </div>
       {card.title && !compact && <div className="truncate opacity-80">{card.title}</div>}
       <div className="flex min-w-0 items-center gap-1.5">

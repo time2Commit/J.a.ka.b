@@ -321,6 +321,9 @@ model Card {
   calendar    Calendar @relation(fields: [calendarId], references: [id])
   progress    Int      @default(0)
   shortNotes  String?
+  // True when the latest change came from an AI client; the board shows it. Any change made in the
+  // interface sets it back to false.
+  editedViaAi Boolean  @default(false)
   createdById String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
