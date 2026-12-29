@@ -47,15 +47,19 @@ const KEY = ["ai-access"];
 function useAiAccessMutation<T, R = unknown>(
   fn: (input: T) => Promise<R>,
   successMessage?: string,
+  /** How long the result stays in the query client after nothing shows it any more. */
+  gcTime?: number,
 ) {
   const queryClient = useQueryClient();
   const common = useTranslations("Common");
   return useMutation({
     mutationFn: fn,
+    ...(gcTime !== undefined && { gcTime }),
     onSuccess: () => {
       if (successMessage) toast.success(successMessage);
-      void queryClient.invalidateQueries({ queryKey: KEY });
     },
+    // Also after a failure: the list may have changed elsewhere, e.g. a token already revoked.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: KEY }),
     onError: () => toast.error(common("error")),
   });
 }
@@ -124,8 +128,9 @@ function NewTokenDialog({ token, onClose }: { token: string | null; onClose: () 
   return (
     <Dialog open={token !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        // A stray click must not throw away the only copy of the token.
+        // A stray click or Escape must not throw away the only copy of the token.
         onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
       >
         <DialogHeader>
           <DialogTitle>{t("newToken.title")}</DialogTitle>
@@ -159,8 +164,12 @@ function CreateTokenForm({ onCreated }: { onCreated: (token: string) => void }) 
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiTokenScope[]>(["read"]);
   const [lifetime, setLifetime] = useState("");
-  const create = useAiAccessMutation((input: ApiTokenCreateInput) =>
-    api<{ token: string }>("/api/ai-access/tokens", { method: "POST", json: input }),
+  const create = useAiAccessMutation(
+    (input: ApiTokenCreateInput) =>
+      api<{ token: string }>("/api/ai-access/tokens", { method: "POST", json: input }),
+    undefined,
+    // The answer carries the secret: dropped as soon as `reset()` lets go of it.
+    0,
   );
   return (
     <form
@@ -303,7 +312,7 @@ export function AiAccessSection({ timeZone }: { timeZone: string }) {
               variant="destructive"
               disabled={revoke.isPending}
               onClick={() => {
-                if (revoking) revoke.mutate(revoking.id, { onSuccess: () => setRevoking(null) });
+                if (revoking) revoke.mutate(revoking.id, { onSettled: () => setRevoking(null) });
               }}
             >
               {t("revoke")}
