@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import type { Calendar, Meta, Status } from "@/lib/types";
 import { CalendarDeleteDialog } from "./calendar-delete-dialog";
+import { AiAccessSection } from "./ai-access-section";
 import { BackupFilesSection } from "./backup-files-section";
 import { ImportSection } from "./import-section";
 import { SectionCard } from "./section-card";
@@ -483,6 +484,7 @@ export function SettingsPage() {
       <SourcesSection meta={meta.data} />
       <LabelsSection meta={meta.data} />
       <UsersSection meta={meta.data} />
+      <AiAccessSection timeZone={meta.data.workspace.timeZone} />
       <BackupFilesSection />
       <BackupSection />
       <ImportSection />

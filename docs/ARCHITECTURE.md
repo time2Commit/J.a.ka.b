@@ -92,7 +92,8 @@ docker-compose.yml, .env.example
 ## 4. Data model (Prisma, summary)
 
 - `User` (id, name, email, avatarColor, role, deactivatedAt, mustChangePassword) + Better Auth session/account tables
-- `Workspace` (settings: time zone, working hours, first day of week) — a single one at first, ready for multiple teams
+- `Workspace` (settings: time zone, working hours, first day of week, `aiAccessEnabled`) — a single one at first, ready for multiple teams
+- `ApiToken` (id, userId → cascade, name, `tokenHash` unique, prefix, scopes `read|write|notes`, expiresAt?, lastUsedAt?): a personal token for an AI client
 - `Status` (id, name, color, order, isDone)
 - `Label` (id, name, color)
 - `Project` (id, name, `nameNormalized` with trigram index, statusId, progress 0–100, color, archivedAt, `folderId?`, createdBy, `templateId?`, `clonedFromId?`)
@@ -212,6 +213,11 @@ projects/<slug>/
   - Live connections: `/api/events` checks the session again at every heartbeat and as soon as a `user` event about its owner arrives, then ends the stream (the browser goes to the login page); the web app asks the collab server to close the person's WebSockets (`POST /internal/users/:id/disconnect`, with the admin's cookie), which then fail to reconnect.
   - Exports carry `deactivatedAt`; an import that creates missing accounts keeps them deactivated and marks their one-time password as temporary.
 - Roles: **admin** (statuses, labels, users, backups), **member** (everything else). The Hocuspocus WebSocket validates the session cookie in `onAuthenticate`.
+- **API tokens for AI clients** (admins, Settings → AI access; `/api/ai-access`, rules in `server/api-tokens.ts`):
+  - A token is `jkb_` followed by 256 random bits, shown once; the database keeps its SHA-256 and first characters. It has a name, scopes (`read` always, `write`, `notes`) and an optional expiry. Each administrator creates, sees and revokes their own.
+  - A request presenting one (`authenticateApiToken`) acts as its owner with a **member's** rights and is refused when the workspace switch is off (the default), the token expired or was revoked, the owner is deactivated, has a temporary password or is no longer an admin, or an `Origin` other than `APP_URL` is sent. Cookies are never read.
+  - Deactivating, demoting to member and resetting the password delete the person's tokens in the same transaction. Changing one's own password does not.
+  - No route accepts tokens yet: the endpoint AI clients connect to is a later step.
 
 **Hardening** (milestone 8):
 

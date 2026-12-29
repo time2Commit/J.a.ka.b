@@ -226,7 +226,7 @@
       "resetPassword": {
         "item": "Reimposta password…",
         "title": "Reimposta la password di {name}",
-        "help": "Viene disconnesso da tutti i dispositivi e al prossimo accesso deve scegliere una nuova password.",
+        "help": "Viene disconnesso da tutti i dispositivi, i suoi token di accesso AI sono revocati e al prossimo accesso deve scegliere una nuova password.",
         "confirm": "Reimposta password",
         "done": "Password di {name} reimpostata"
       },
@@ -240,14 +240,14 @@
       "makeMember": {
         "item": "Rendi membro…",
         "title": "Rendi {name} membro",
-        "help": "Continua a lavorare su card e note, ma perde l'accesso alle impostazioni.",
+        "help": "Continua a lavorare su card e note, ma perde l'accesso alle impostazioni. I suoi token di accesso AI sono revocati.",
         "confirm": "Rendi membro",
         "done": "{name} ora è membro"
       },
       "deactivate": {
         "item": "Disattiva…",
         "title": "Disattiva {name}",
-        "help": "Viene disconnesso subito e non può più accedere. Le sue note, versioni e card restano come sono, e puoi riattivare l'account in qualsiasi momento.",
+        "help": "Viene disconnesso subito, i suoi token di accesso AI sono revocati e non può più accedere. Le sue note, versioni e card restano come sono, e puoi riattivare l'account in qualsiasi momento.",
         "confirm": "Disattiva",
         "done": "{name} disattivato"
       },
@@ -324,7 +324,55 @@
     "deleteCalendarConfirm": "Elimina calendario",
     "calendarDeleted": "Calendario eliminato",
     "sourceCalendar": "Riempito da una fonte",
-    "sourceCalendarDelete": "Scollega la sua fonte per eliminare questo calendario"
+    "sourceCalendarDelete": "Scollega la sua fonte per eliminare questo calendario",
+    "aiAccess": {
+      "title": "Accesso AI",
+      "help": "Token personali per collegare client di intelligenza artificiale a questa board. Un token agisce come te, con i permessi di un membro, mai di un amministratore. L'indirizzo a cui collegare i client non è ancora disponibile: arriva con un prossimo aggiornamento.",
+      "enabled": "Consenti l'accesso con i token (per tutto il workspace)",
+      "disabledHint": "L'accesso è spento: nessun token funziona finché non lo attivi.",
+      "yourTokens": "I tuoi token",
+      "noTokens": "Non hai token.",
+      "tokenName": "Nome del token",
+      "tokenNamePlaceholder": "Per esempio: modello locale sul portatile",
+      "lifetime": "Scade dopo",
+      "noExpiry": "Mai",
+      "days": "{days} giorni",
+      "permissions": "Permessi",
+      "scopes": {
+        "read": {
+          "short": "lettura",
+          "long": "Leggere calendario, progetti e note (sempre)"
+        },
+        "write": {
+          "short": "scrittura",
+          "long": "Creare e modificare card e progetti"
+        },
+        "notes": {
+          "short": "note",
+          "long": "Aggiungere testo alle note dei progetti"
+        }
+      },
+      "create": "Crea token",
+      "newToken": {
+        "title": "Copia il token adesso",
+        "help": "Viene mostrato solo questa volta. Conservalo come una password: chi lo possiede può agire come te.",
+        "field": "Token",
+        "copy": "Copia",
+        "done": "Fatto"
+      },
+      "copied": "Token copiato",
+      "copyFailed": "Copia non riuscita: seleziona il token e copialo a mano",
+      "created": "Creato il {date}",
+      "lastUsed": "ultimo utilizzo {date}",
+      "neverUsed": "mai usato",
+      "expires": "scade il {date}",
+      "expired": "Scaduto",
+      "revokeItem": "Revoca {name}",
+      "revokeTitle": "Revocare “{name}”?",
+      "revokeHelp": "Il client che lo usa perde subito l'accesso. Non si può annullare.",
+      "revoke": "Revoca token",
+      "revoked": "Token revocato"
+    }
   },
   "Projects": {
     "title": "Progetti",

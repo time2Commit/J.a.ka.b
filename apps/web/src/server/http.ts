@@ -15,6 +15,15 @@ type Handler<P> = (req: Request, ctx: { actor: Actor; params: P }) => Promise<Re
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** The origin the app is served from, as browsers send it in `Origin`. */
+export function appOrigin(appUrl = process.env.APP_URL) {
+  try {
+    return new URL(appUrl ?? "http://localhost:3000").origin;
+  } catch {
+    return "http://localhost:3000";
+  }
+}
+
 /**
  * Requests that change something must come from this site. Browsers always send `Origin` on such
  * requests, so a page on another origin that makes the browser call the API with the person's
@@ -22,17 +31,12 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * keeps it back from other sites). Calls without `Origin` (scripts, tests) are not browser
  * requests and are left to the session check.
  */
-function assertSameOrigin(req: Request, appUrl = process.env.APP_URL) {
+function assertSameOrigin(req: Request) {
   if (SAFE_METHODS.has(req.method)) return;
   const origin = req.headers.get("origin");
-  if (origin === null) return;
-  let expected: string;
-  try {
-    expected = new URL(appUrl ?? "http://localhost:3000").origin;
-  } catch {
-    expected = "http://localhost:3000";
+  if (origin !== null && origin !== appOrigin()) {
+    throw new HttpError(403, "Cross-origin request refused");
   }
-  if (origin !== expected) throw new HttpError(403, "Cross-origin request refused");
 }
 
 /**
