@@ -44,7 +44,9 @@ export async function collabAppend<T>(projectId: string, authorization: string, 
         method: "POST",
         headers: { "content-type": "application/json", authorization },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15_000),
+        // A very long addition takes a while: giving up on one that then succeeds would make the
+        // client add it twice.
+        signal: AbortSignal.timeout(60_000),
       },
     );
   } catch {

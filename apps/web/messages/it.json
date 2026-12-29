@@ -336,9 +336,11 @@
       "noTokens": "Non hai token.",
       "tokenName": "Nome del token",
       "tokenNamePlaceholder": "Per esempio: modello locale sul portatile",
-      "lifetime": "Scade dopo",
-      "noExpiry": "Mai",
-      "days": "{days} giorni",
+      "expiry": "Scadenza",
+      "noExpiry": "Non scade",
+      "expiresAfter": "Scade dopo",
+      "expiryDays": "Giorni prima della scadenza",
+      "daysUnit": "giorni",
       "permissions": "Permessi",
       "scopes": {
         "read": {

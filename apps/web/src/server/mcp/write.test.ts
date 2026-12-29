@@ -221,8 +221,23 @@ describe("MCP writes", () => {
       where: { id: card.projectId },
       data: { archivedAt: new Date() },
     });
-    const refused = await call("create_card", { project: card.projectId, start: "2032-05-11" });
-    expect(refused.text).toContain("archived");
+    for (const [tool, args] of [
+      ["create_card", { project: card.projectId, start: "2032-05-11" }],
+      ["update_card", { cardId: card.id, title: "Changed" }],
+      ["shift_project_cards", { project: card.projectId, days: 1, from: "2032-05-10" }],
+      ["update_project", { project: card.projectId, progress: 50 }],
+    ] as const) {
+      const refused = await call(tool, args);
+      expect(refused.isError, tool).toBe(true);
+      expect(refused.text, tool).toContain("archived");
+    }
+    const after = await prisma.card.findUniqueOrThrow({
+      where: { id: card.id },
+      include: { project: true },
+    });
+    expect(after.start.toISOString().slice(0, 10)).toBe("2032-05-10");
+    expect(after.title).not.toBe("Changed");
+    expect(after.project.progress).not.toBe(50);
   });
 
   it("moves and resizes a card, answering with before and after", async () => {
