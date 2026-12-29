@@ -7,10 +7,12 @@ import {
 } from "@jakab/editor/from-markdown";
 import type { Hocuspocus } from "@hocuspocus/server";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import * as Y from "yjs";
 import { noteAppendSchema, versionCreateSchema } from "@jakab/shared";
 import { ZodError } from "zod";
-import { appendToNote, insertionIndex, PlaceError } from "./append";
+import { appendToNote, insertionIndex, noteFingerprint, PlaceError } from "./append";
 import { authenticate, type AuthContext, type NoteTokenChecker, type SessionFetcher } from "./auth";
+import { loadNote } from "./persistence";
 import { createVersion, replaceNoteContent } from "./versions";
 
 const ROUTE = /^\/internal\/projects\/([^/]+)\/versions(?:\/([^/]+)\/restore)?$/;
@@ -90,8 +92,13 @@ async function handleDisconnect(
 const APPEND_MAX_BODY = 128 * 1024;
 /** One version before the additions of a burst: further ones within this time do not add more. */
 const AI_VERSION_INTERVAL_MS = 10 * 60 * 1000;
+/** What each note said after its last addition (in memory: after a restart a version is taken). */
+const lastAdditions = new Map<string, string>();
 
-/** Keeps what the note holds now as a version, unless a recent one already does. */
+/**
+ * Keeps what the note holds now as a version. Not needed when the last version says the same, or
+ * when only additions were made since a recent one saved before them.
+ */
 async function saveBeforeAddition(
   db: PrismaClient,
   input: { projectId: string; userId: string; doc: Parameters<typeof ydocToJson>[0] },
@@ -104,12 +111,9 @@ async function saveBeforeAddition(
   });
   if (last) {
     if (canonicalJson(last.json) === canonicalJson(ydocToJson(input.doc))) return;
-    if (
-      last.reason === "pre_ai" &&
-      Date.now() - last.createdAt.getTime() < AI_VERSION_INTERVAL_MS
-    ) {
-      return;
-    }
+    const recent =
+      last.reason === "pre_ai" && Date.now() - last.createdAt.getTime() < AI_VERSION_INTERVAL_MS;
+    if (recent && lastAdditions.get(input.projectId) === noteFingerprint(input.doc)) return;
   }
   await createVersion(db, { ...input, reason: "pre_ai", authors: takeAuthors() });
 }
@@ -140,16 +144,26 @@ async function handleAppend(
   const blocks = attributeBlocks(markdownToNoteBlocks(markdown), user.id, Date.now());
 
   const documentName = noteDocumentName(projectId);
+  // A heading that is not there is refused before the note is opened: opening it to write would
+  // mark it as changed by this person.
+  if (place.underHeading) {
+    let current = deps.hocuspocus.documents.get(documentName) as Y.Doc | undefined;
+    if (!current) {
+      current = new Y.Doc();
+      const state = await loadNote(deps.db, projectId);
+      if (state) Y.applyUpdate(current, state);
+    }
+    insertionIndex(ydocToJson(current).content ?? [], place);
+  }
   const connection = await deps.hocuspocus.openDirectConnection(documentName, { projectId, user });
   try {
     const doc = connection.document;
     if (!doc) throw new RequestError(500, "Document unavailable");
-    // A heading that is not there is refused before anything is written.
-    insertionIndex(ydocToJson(doc).content ?? [], place);
     await saveBeforeAddition(deps.db, { projectId, userId: user.id, doc }, () =>
       deps.takeAuthors(documentName),
     );
     await connection.transact((live) => appendToNote(live, blocks, place, user.id));
+    lastAdditions.set(projectId, noteFingerprint(doc));
     await deps.db.activity.create({
       data: {
         projectId,

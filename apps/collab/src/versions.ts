@@ -7,6 +7,9 @@ const AUTO_VERSION_INTERVAL_MS = 10 * 60 * 1000;
 /** Automatic versions are all kept for this long; older ones are thinned to one per day. */
 const KEEP_ALL_AUTO_DAYS = 7;
 
+/** Versions taken without anybody asking. */
+const THINNED: VersionReason[] = ["auto", "pre_ai"];
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface VersionSummary {
@@ -16,7 +19,7 @@ export interface VersionSummary {
 }
 
 /**
- * Ids of automatic versions to delete: every one is kept for `keepAllDays`, after that only the
+ * Ids of automatic versions (those before an AI addition included) to delete: every one is kept for `keepAllDays`, after that only the
  * newest of each UTC day. Manual and pre-restore versions are never selected.
  */
 export function selectVersionsToPrune(
@@ -26,7 +29,7 @@ export function selectVersionsToPrune(
 ): string[] {
   const cutoff = now.getTime() - keepAllDays * DAY_MS;
   const newestFirst = versions
-    .filter((v) => v.reason === "auto" && v.createdAt.getTime() < cutoff)
+    .filter((v) => THINNED.includes(v.reason) && v.createdAt.getTime() < cutoff)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const seenDays = new Set<string>();
   const prune: string[] = [];
@@ -111,7 +114,7 @@ export async function maybeAutoVersion(
 
 async function pruneVersions(db: PrismaClient, projectId: string, now = new Date()) {
   const autos = await db.noteVersion.findMany({
-    where: { projectId, reason: "auto" },
+    where: { projectId, reason: { in: THINNED } },
     select: { id: true, reason: true, createdAt: true },
   });
   const ids = selectVersionsToPrune(autos, now);

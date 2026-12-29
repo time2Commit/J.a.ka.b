@@ -12,6 +12,15 @@ import { noteSchema } from "./document";
 /** The parser slows down quadratically on runs of these: a normal text has far fewer. */
 const MAX_DELIMITERS = 2_000;
 const MAX_DEPTH = 12;
+/** A table pads every row to its full width: a few KB could otherwise make millions of cells. */
+const MAX_TABLE_CELLS = 10_000;
+
+/** An upper bound of the cells the tables of a text can have: its widest line times its lines. */
+function tableCells(markdown: string) {
+  const lines = markdown.split(/\r\n?|\n/);
+  const widest = lines.reduce((max, line) => Math.max(max, line.split("|").length - 1), 0);
+  return widest > 1 ? widest * lines.length : 0;
+}
 
 /** Markdown that cannot be turned into a note. The message is meant for who sent it. */
 export class NoteMarkdownError extends Error {}
@@ -191,6 +200,9 @@ function blocks(tokens: Token[], depth: number): JSONContent[] {
 /** The top-level blocks that the Markdown makes, valid for the note schema. */
 export function markdownToNoteBlocks(markdown: string): JSONContent[] {
   if ((markdown.match(/[*_~[\]]/g)?.length ?? 0) > MAX_DELIMITERS) throw tooComplex();
+  if (tableCells(markdown) > MAX_TABLE_CELLS) {
+    throw new NoteMarkdownError("The table is too large: add it in smaller parts");
+  }
   let content: JSONContent[];
   try {
     const text = markdown.replaceAll("\0", "");

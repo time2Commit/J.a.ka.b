@@ -414,13 +414,20 @@ describe("collab server", () => {
     const versions = (id: string) =>
       prisma.noteVersion.findMany({ where: { projectId: id }, orderBy: { createdAt: "asc" } });
 
+    const stored = async (id: string, text: string) =>
+      JSON.stringify(
+        (await prisma.noteDocument.findUnique({ where: { projectId: id } }))?.json,
+      ).includes(text);
+
     it("refuses requests without a good token, a project or a valid text", async () => {
       expect((await append(projectId, { markdown: "x" }, null)).status).toBe(401);
       expect((await append(projectId, { markdown: "x" }, "nope")).status).toBe(401);
       expect((await append("missing", { markdown: "x" })).status).toBe(404);
       expect((await append(projectId, { markdown: " " })).status).toBe(400);
       expect((await append(projectId, { markdown: "à".repeat(11_000) })).status).toBe(400);
+      const before = await prisma.noteDocument.findUnique({ where: { projectId } });
       expect((await append(projectId, { markdown: "x", underHeading: "Nope" })).status).toBe(400);
+      expect(await prisma.noteDocument.findUnique({ where: { projectId } })).toEqual(before);
     });
 
     it("writes into a note nobody has open, keeping what was there as a version", async () => {
@@ -474,13 +481,20 @@ describe("collab server", () => {
       expect((await append(id, { markdown: "Second addition" })).status).toBe(200);
       expect((await versions(id)).map((v) => v.reason)).toEqual(["auto", "pre_ai"]);
 
-      // Text typed afterwards by the person is kept along with the additions.
+      // Once the person has typed again, the next addition saves what they wrote first.
       paragraph(anna.doc, "After");
+      await until(() => stored(id, "After"));
+      expect((await append(id, { markdown: "Third addition" })).status).toBe(200);
+      const saved = (await versions(id)).filter((v) => v.reason === "pre_ai");
+      expect(saved).toHaveLength(2);
+      expect(JSON.stringify(saved[1]!.json)).toContain("After");
       await until(async () => {
         const json = JSON.stringify(
           (await prisma.noteDocument.findUnique({ where: { projectId: id } }))?.json,
         );
-        return ["First addition", "Second addition", "After"].every((t) => json.includes(t));
+        return ["First addition", "Second addition", "After", "Third addition"].every((t) =>
+          json.includes(t),
+        );
       });
     });
   });

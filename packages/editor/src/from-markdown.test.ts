@@ -68,6 +68,7 @@ describe("markdownToNoteBlocks", () => {
     ["deep quotes", `${"> ".repeat(40)}x`],
     ["very deep quotes", ">".repeat(20_000)],
     ["runs of delimiters", "*a_".repeat(7_000)],
+    ["a huge table", `${"|a".repeat(2_000)}|\n${"|-".repeat(2_000)}|\n${"x\n".repeat(4_000)}`],
   ])("refuses %s", (_name, markdown) => {
     expect(() => markdownToNoteBlocks(markdown)).toThrow(NoteMarkdownError);
   });

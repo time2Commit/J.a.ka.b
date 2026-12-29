@@ -318,10 +318,11 @@ export const NOTE_APPEND_MAX_BYTES = 20 * 1024;
 /** Text that an AI client adds to a note. */
 export const noteAppendSchema = z
   .object({
+    // Only empty lines around the text are dropped: the indentation of its first line matters.
     markdown: z
       .string()
-      .trim()
-      .min(1)
+      .transform((text) => text.replace(/^\s*\n/, "").trimEnd())
+      .refine((text) => text.length > 0, { message: "There is no text to add" })
       .refine((text) => new TextEncoder().encode(text).length <= NOTE_APPEND_MAX_BYTES, {
         message: "Too long: at most 20 KB in one call",
       }),

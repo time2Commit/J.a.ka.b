@@ -14,10 +14,21 @@ export interface Place {
 /** The place asked for does not exist, or not only once. The message is meant for the caller. */
 export class PlaceError extends Error {}
 
-const textOf = (node: JSONContent): string =>
-  node.text ?? String(node.attrs?.label ?? "") + (node.content ?? []).map(textOf).join("");
+const textOf = (node: JSONContent): string => {
+  if (node.type === "mention") return `@${String(node.attrs?.label ?? "")}`;
+  return node.text ?? (node.content ?? []).map(textOf).join("");
+};
 
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim().toLocaleLowerCase();
+
+/** The words alone, so that a heading copied from the Markdown of the note is found too. */
+const bare = (text: string) =>
+  normalize(
+    text
+      .replace(/\[((?:\\.|[^\\\]])*)\]\([^)]*\)/g, "$1")
+      .replace(/\\(.)/g, "$1")
+      .replace(/[*_~`]/g, ""),
+  );
 
 const isEmptyParagraph = (node: JSONContent) => node.type === "paragraph" && !node.content?.length;
 
@@ -34,8 +45,9 @@ export function insertionIndex(blocks: JSONContent[], { position, underHeading }
       ? [{ index, level: Number(node.attrs?.level ?? 1), title: textOf(node) }]
       : [],
   );
-  const wanted = normalize(underHeading.replace(/^#+\s*/, ""));
-  const found = headings.filter((h) => normalize(h.title) === wanted);
+  const asked = underHeading.replace(/^\s*#{1,6}\s+/, "");
+  const exact = headings.filter((h) => normalize(h.title) === normalize(asked));
+  const found = exact.length > 0 ? exact : headings.filter((h) => bare(h.title) === bare(asked));
   if (found.length !== 1) {
     const titles = headings.slice(0, 30).map((h) => h.title.slice(0, 120));
     throw new PlaceError(
@@ -46,6 +58,12 @@ export function insertionIndex(blocks: JSONContent[], { position, underHeading }
   let end = headings.find((h) => h.index > index && h.level <= level)?.index ?? blocks.length;
   while (end > index + 1 && isEmptyParagraph(blocks[end - 1]!)) end--;
   return end;
+}
+
+/** What the note says, apart from the empty lines an open editor keeps at its end. */
+export function noteFingerprint(doc: Y.Doc) {
+  const blocks = ydocToJson(doc).content ?? [];
+  return JSON.stringify(blocks.slice(0, insertionIndex(blocks, { position: "end" })));
 }
 
 /** The list that "Show authors" reads, as the editor fills it for the people typing. */

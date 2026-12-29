@@ -40,6 +40,16 @@ describe("appendToNote", () => {
     expect(add(note(SECTIONS), { position: "end", underHeading: "B" })).toBe(`${SECTIONS}\n\nNEW`);
   });
 
+  it("finds a heading written as the Markdown of the note shows it", () => {
+    for (const [heading, asked] of [
+      ["Phase \\[1\\]", "## Phase \\[1\\]"],
+      ["**Big** plan", "**Big** plan"],
+      ["#1 priority", "#1 priority"],
+    ] as const) {
+      expect(add(note(`# ${heading}`), { position: "end", underHeading: asked })).toContain("NEW");
+    }
+  });
+
   it("refuses a heading that is missing or repeated, and changes nothing", () => {
     for (const [markdown, underHeading] of [
       [SECTIONS, "C"],
