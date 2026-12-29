@@ -2,7 +2,7 @@ import type { PrismaClient } from "@jakab/db";
 import { Server, type Hocuspocus } from "@hocuspocus/server";
 import * as Y from "yjs";
 import { parseNoteDocumentName } from "@jakab/editor";
-import { authenticate, fetchSessionFromWeb, type AuthContext } from "./auth";
+import { authenticate, checkNoteTokenWithWeb, fetchSessionFromWeb, type AuthContext } from "./auth";
 import { config } from "./config";
 import { handleInternalRequest } from "./internal-api";
 import { loadNote, storeNote } from "./persistence";
@@ -18,6 +18,7 @@ export function createCollabServer(options: {
 }) {
   const { db } = options;
   const getSession = fetchSessionFromWeb(options.webUrl ?? config.webUrl);
+  const checkNoteToken = checkNoteTokenWithWeb(options.webUrl ?? config.webUrl);
   const allowedOrigin = options.allowedOrigin ?? config.allowedOrigin;
 
   // Users who edited a live note since its last version (becomes the version's author list).
@@ -107,6 +108,7 @@ export function createCollabServer(options: {
         db,
         hocuspocus: instance as Hocuspocus<AuthContext>,
         getSession,
+        checkNoteToken,
         allowedOrigin,
         takeAuthors,
       });

@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import { getExtensions, NOTE_FIELD } from "./extensions";
 
 let schema: ReturnType<typeof getSchema> | undefined;
-const noteSchema = () => (schema ??= getSchema(getExtensions()));
+export const noteSchema = () => (schema ??= getSchema(getExtensions()));
 
 /** Readable copy of a collaborative document (stored next to the Yjs state for search and export). */
 export function ydocToJson(doc: Y.Doc): JSONContent {

@@ -8,7 +8,7 @@ import { createJakabServer } from "./server";
 /** The tools take a few short arguments. */
 const MAX_BODY = 64 * 1024;
 
-function refusal(error: unknown) {
+export function refusal(error: unknown) {
   const known = error instanceof HttpError ? error : null;
   if (!known) console.error(error);
   const headers: Record<string, string> = { "Cache-Control": "no-store" };
@@ -36,7 +36,7 @@ export async function handleMcpRequest(
     if (!allowed) throw new TooManyRequests(Math.max(1, Math.ceil(retryAfterMs / 1000)));
     if (!actor.scopes.includes("read")) throw new HttpError(403, "This token cannot read");
 
-    const handler = createMcpHandler(() => createJakabServer(db, actor), {
+    const handler = createMcpHandler(() => createJakabServer(db, actor, req), {
       maxSubscriptions: 0,
       maxRequestBodySize: MAX_BODY,
       // 2025-era clients are served too, one request at a time.
@@ -46,6 +46,35 @@ export async function handleMcpRequest(
     const response = await handler.fetch(req);
     response.headers.set("Cache-Control", "no-store");
     return response;
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+/**
+ * Tells the collab server who a token is, when it is asked to add text to a note with it: the same
+ * checks as the MCP endpoint, plus the permission to write in notes.
+ */
+export async function handleNoteAccess(
+  db: PrismaClient,
+  req: Request,
+  { origin }: { origin: string },
+): Promise<Response> {
+  try {
+    const actor = await authenticateApiToken(db, req, { origin });
+    if (!actor.scopes.includes("notes")) {
+      throw new HttpError(403, "This token cannot add to notes");
+    }
+    const { allowed, retryAfterMs } = limiterFor(LIMITS.noteAccess).hit(actor.tokenId);
+    if (!allowed) throw new TooManyRequests(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+    const { name, avatarColor } = await db.user.findUniqueOrThrow({
+      where: { id: actor.id },
+      select: { name: true, avatarColor: true },
+    });
+    return Response.json(
+      { user: { id: actor.id, name, color: avatarColor }, tokenName: actor.tokenName },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     return refusal(error);
   }

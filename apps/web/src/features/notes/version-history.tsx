@@ -27,7 +27,7 @@ interface VersionAuthor {
 
 export interface VersionItem {
   id: string;
-  reason: "auto" | "manual" | "pre_restore";
+  reason: "auto" | "manual" | "pre_restore" | "pre_ai";
   label: string | null;
   createdAt: string;
   authors: VersionAuthor[];
@@ -39,7 +39,12 @@ interface VersionDetail extends VersionItem {
 
 export const versionsKey = (projectId: string) => ["versions", projectId] as const;
 
-const REASON_COLOR = { auto: "#64748b", manual: "#2563eb", pre_restore: "#d97706" } as const;
+const REASON_COLOR = {
+  auto: "#64748b",
+  manual: "#2563eb",
+  pre_restore: "#d97706",
+  pre_ai: "#7c3aed",
+} as const;
 
 export function VersionHistory({
   projectId,

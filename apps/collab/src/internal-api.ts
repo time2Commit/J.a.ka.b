@@ -1,13 +1,20 @@
 import type { PrismaClient } from "@jakab/db";
-import { noteDocumentName } from "@jakab/editor";
+import { canonicalJson, jsonToMarkdown, noteDocumentName, ydocToJson } from "@jakab/editor";
+import {
+  attributeBlocks,
+  markdownToNoteBlocks,
+  NoteMarkdownError,
+} from "@jakab/editor/from-markdown";
 import type { Hocuspocus } from "@hocuspocus/server";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { versionCreateSchema } from "@jakab/shared";
+import { noteAppendSchema, versionCreateSchema } from "@jakab/shared";
 import { ZodError } from "zod";
-import { authenticate, type AuthContext, type SessionFetcher } from "./auth";
+import { appendToNote, insertionIndex, PlaceError } from "./append";
+import { authenticate, type AuthContext, type NoteTokenChecker, type SessionFetcher } from "./auth";
 import { createVersion, replaceNoteContent } from "./versions";
 
 const ROUTE = /^\/internal\/projects\/([^/]+)\/versions(?:\/([^/]+)\/restore)?$/;
+const APPEND_ROUTE = /^\/internal\/projects\/([^/]+)\/note\/append$/;
 const DISCONNECT_ROUTE = /^\/internal\/users\/([^/]+)\/disconnect$/;
 
 class RequestError extends Error {
@@ -27,12 +34,12 @@ function send(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+async function readJson(req: IncomingMessage, maxBytes = 10_000): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > 10_000) throw new RequestError(413, "Body too large");
+    if (size > maxBytes) throw new RequestError(413, "Body too large");
     chunks.push(chunk as Buffer);
   }
   if (chunks.length === 0) return {};
@@ -79,26 +86,109 @@ async function handleDisconnect(
   send(res, 200, { closed });
 }
 
+/** Room for the longest text of an addition, however JSON escapes it. */
+const APPEND_MAX_BODY = 128 * 1024;
+/** One version before the additions of a burst: further ones within this time do not add more. */
+const AI_VERSION_INTERVAL_MS = 10 * 60 * 1000;
+
+/** Keeps what the note holds now as a version, unless a recent one already does. */
+async function saveBeforeAddition(
+  db: PrismaClient,
+  input: { projectId: string; userId: string; doc: Parameters<typeof ydocToJson>[0] },
+  takeAuthors: () => string[],
+) {
+  const last = await db.noteVersion.findFirst({
+    where: { projectId: input.projectId },
+    orderBy: { createdAt: "desc" },
+    select: { reason: true, createdAt: true, json: true },
+  });
+  if (last) {
+    if (canonicalJson(last.json) === canonicalJson(ydocToJson(input.doc))) return;
+    if (
+      last.reason === "pre_ai" &&
+      Date.now() - last.createdAt.getTime() < AI_VERSION_INTERVAL_MS
+    ) {
+      return;
+    }
+  }
+  await createVersion(db, { ...input, reason: "pre_ai", authors: takeAuthors() });
+}
+
+/**
+ * Adds text to a note for an AI client. The web app forwards the client's token, which is checked
+ * by asking the web app itself (permission and rate limit included).
+ */
+async function handleAppend(
+  req: IncomingMessage,
+  res: ServerResponse,
+  projectId: string,
+  deps: Dependencies,
+) {
+  if (req.method !== "POST") throw new RequestError(405, "Method not allowed");
+  const authorization = req.headers.authorization;
+  if (!authorization) throw new RequestError(401, "Unauthorized");
+  const checked = await deps.checkNoteToken(authorization).catch(() => {
+    throw new RequestError(503, "The web app could not check the token");
+  });
+  if (!checked.ok) throw new RequestError(checked.status, checked.error);
+  const { user, tokenName } = checked;
+
+  const { markdown, ...place } = noteAppendSchema.parse(await readJson(req, APPEND_MAX_BODY));
+  if (!(await deps.db.project.findUnique({ where: { id: projectId }, select: { id: true } }))) {
+    throw new RequestError(404, "Project not found");
+  }
+  const blocks = attributeBlocks(markdownToNoteBlocks(markdown), user.id, Date.now());
+
+  const documentName = noteDocumentName(projectId);
+  const connection = await deps.hocuspocus.openDirectConnection(documentName, { projectId, user });
+  try {
+    const doc = connection.document;
+    if (!doc) throw new RequestError(500, "Document unavailable");
+    // A heading that is not there is refused before anything is written.
+    insertionIndex(ydocToJson(doc).content ?? [], place);
+    await saveBeforeAddition(deps.db, { projectId, userId: user.id, doc }, () =>
+      deps.takeAuthors(documentName),
+    );
+    await connection.transact((live) => appendToNote(live, blocks, place, user.id));
+    await deps.db.activity.create({
+      data: {
+        projectId,
+        userId: user.id,
+        type: "note.appended",
+        payload: { via: "mcp", token: tokenName, tool: "append_to_note" },
+      },
+    });
+  } finally {
+    // Stores the note: who reads it after this answer finds the new text.
+    await connection.disconnect();
+  }
+  send(res, 200, { ...place, added: jsonToMarkdown({ type: "doc", content: blocks }) });
+}
+
+interface Dependencies {
+  db: PrismaClient;
+  hocuspocus: Hocuspocus<AuthContext>;
+  getSession: SessionFetcher;
+  checkNoteToken: NoteTokenChecker;
+  allowedOrigin: string;
+  /** Authors seen on a live document since its last version (shared with the change hook). */
+  takeAuthors: (documentName: string) => string[];
+}
+
 /** WebSocket close event for a connection whose session was ended by an administrator. */
 const SESSION_ENDED = { code: 4401, reason: "Unauthorized" };
 
 /**
- * Write operations that need the live document: saving a manual version and restoring one. The
- * web app forwards the user's session cookie, so access is checked exactly like a WebSocket
- * connection. Also the request that closes the connections of a signed-out person
- * (`handleDisconnect`). Returns false when the request is not one of these routes.
+ * Write operations that need the live document: saving a manual version and restoring one, and the
+ * text an AI client adds to a note (`handleAppend`, which shows a token). For versions the web app
+ * forwards the user's session cookie, so access is checked exactly like a WebSocket connection.
+ * Also the request that closes the connections of a signed-out person (`handleDisconnect`).
+ * Returns false when the request is not one of these routes.
  */
 export async function handleInternalRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  deps: {
-    db: PrismaClient;
-    hocuspocus: Hocuspocus<AuthContext>;
-    getSession: SessionFetcher;
-    allowedOrigin: string;
-    /** Authors seen on a live document since its last version (shared with the change hook). */
-    takeAuthors: (documentName: string) => string[];
-  },
+  deps: Dependencies,
 ): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://internal");
   const disconnect = DISCONNECT_ROUTE.exec(url.pathname);
@@ -108,6 +198,24 @@ export async function handleInternalRequest(
     } catch (error) {
       if (error instanceof RequestError) send(res, error.status, { error: error.message });
       else {
+        console.error(error);
+        send(res, 500, { error: "Internal error" });
+      }
+    }
+    return true;
+  }
+  const append = APPEND_ROUTE.exec(url.pathname);
+  if (append) {
+    try {
+      await handleAppend(req, res, append[1]!, deps);
+    } catch (error) {
+      if (error instanceof RequestError) send(res, error.status, { error: error.message });
+      else if (error instanceof NoteMarkdownError || error instanceof PlaceError) {
+        send(res, 400, { error: error.message });
+      } else if (error instanceof ZodError) {
+        const issues = error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+        send(res, 400, { error: `Invalid input: ${issues}` });
+      } else {
         console.error(error);
         send(res, 500, { error: "Internal error" });
       }

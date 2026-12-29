@@ -16,6 +16,7 @@ enum VersionReason {
   auto
   manual
   pre_restore @map("pre-restore")
+  pre_ai      @map("pre-ai")
 }
 
 // ---------------------------------------------------------------------------

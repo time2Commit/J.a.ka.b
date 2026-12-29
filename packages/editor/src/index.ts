@@ -2,6 +2,7 @@ export { getExtensions, NOTE_FIELD } from "./extensions";
 export { isEmptyDocument, jsonToYdoc, ydocToJson } from "./document";
 export { noteDocumentName, parseNoteDocumentName } from "./names";
 export { ATTRIBUTED_BLOCKS, stampBlocks, type AttributionUser } from "./block-attribution";
+export type { JSONContent } from "@tiptap/core";
 export { fileKind, formatBytes, type FileKind } from "./files";
 export { FileEmbed } from "./file-embed";
 export { Mention } from "@tiptap/extension-mention";
