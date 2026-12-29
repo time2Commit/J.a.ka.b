@@ -14,8 +14,8 @@ import { noteSchema } from "./document";
  * the parsing, not the length of the text: a long note written by a person stays well inside them.
  */
 /**
- * The parser slows down quadratically with the `*` and `_` between two empty lines: the sum of
- * the squares of their counts, one per run of lines, stays under the square of this.
+ * The parser slows down quadratically with the `*` and `_` of one run of text (a paragraph, a list
+ * item, a table cell): the sum of the squares of their counts stays under the square of this.
  */
 const MAX_EMPHASIS = 8_000;
 /** Longest run of spaces: the parser is quadratic on these too. */
@@ -33,19 +33,19 @@ function isTableRule(line: string) {
   return /^[|:\- \t>]*$/.test(rest) && rest.includes("-") && rest.includes("|");
 }
 
-/** The lines of the text in runs without empty lines: no paragraph or table goes past one. */
-const runsOfLines = (markdown: string) =>
-  markdown.split(/(?:\r\n?|\n)(?:[ \t]*(?:\r\n?|\n))+/).map((run) => run.split(/\r\n?|\n/));
-
-/** An upper bound of the cells of the tables that a run of lines can make. */
-function tableCells(lines: string[]) {
-  let columns = 0;
-  let rows = 0;
-  for (const line of lines) {
-    if (isTableRule(line)) columns = Math.max(columns, line.split("|").length);
-    if (columns > 0) rows++;
+/** An upper bound of the cells of the tables of a text: no table goes past an empty line. */
+function tableCells(markdown: string) {
+  let cells = 0;
+  for (const run of markdown.split(/\n(?:[ \t]*\n)+/)) {
+    let columns = 0;
+    let rows = 0;
+    for (const line of run.split("\n")) {
+      if (isTableRule(line)) columns = Math.max(columns, line.split("|").length);
+      if (columns > 0) rows++;
+    }
+    cells += columns * rows;
   }
-  return columns * rows;
+  return cells;
 }
 
 /** Markdown that cannot be turned into a note. The message is meant for who sent it. */
@@ -53,23 +53,29 @@ export class NoteMarkdownError extends Error {}
 
 const tooComplex = () =>
   new NoteMarkdownError(
-    "The text is too deeply nested, or has too much formatting without an empty line: add empty lines or simplify it",
+    "The text is too deeply nested, or has too much formatting in one paragraph: split it or simplify it",
   );
 
-function assertParsable(markdown: string) {
-  if (markdown.match(/[^\S\r\n]+/g)?.some((spaces) => spaces.length > MAX_SPACES)) {
+const LEXER_OPTIONS = { gfm: true, breaks: true };
+
+/**
+ * Refuses, before the costly part of the parsing, a text that would stall it. The block pass is
+ * cheap and tells which runs of text the inline pass will read: code blocks are not among them.
+ */
+function assertParsable(text: string) {
+  if (text.match(/[^\S\n]+/g)?.some((spaces) => spaces.length > MAX_SPACES)) {
     throw new NoteMarkdownError(`Too many spaces in a row: at most ${MAX_SPACES}`);
   }
-  let emphasis = 0;
-  let cells = 0;
-  for (const lines of runsOfLines(markdown)) {
-    emphasis += lines.reduce((sum, line) => sum + (line.match(/[*_]/g)?.length ?? 0), 0) ** 2;
-    cells += tableCells(lines);
-  }
-  if (emphasis > MAX_EMPHASIS ** 2) throw tooComplex();
-  if (cells > MAX_TABLE_CELLS) {
+  if (tableCells(text) > MAX_TABLE_CELLS) {
     throw new NoteMarkdownError("The table is too large: add it in smaller parts");
   }
+  const lexer = new Lexer(LEXER_OPTIONS);
+  lexer.blockTokens(text, lexer.tokens);
+  const emphasis = lexer.inlineQueue.reduce(
+    (sum, { src }) => sum + (src.match(/[*_]/g)?.length ?? 0) ** 2,
+    0,
+  );
+  if (emphasis > MAX_EMPHASIS ** 2) throw tooComplex();
 }
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
@@ -243,11 +249,12 @@ function blocks(tokens: Token[], depth: number): JSONContent[] {
 
 /** The top-level blocks that the Markdown makes, valid for the note schema. */
 export function markdownToNoteBlocks(markdown: string): JSONContent[] {
-  assertParsable(markdown);
+  // What the parser will really read: the checks must count the same lines and spaces.
+  const text = markdown.replaceAll("\0", "").replace(/\r\n?/g, "\n");
   let content: JSONContent[];
   try {
-    const text = markdown.replaceAll("\0", "");
-    content = blocks(new Lexer({ gfm: true, breaks: true }).lex(text), 0);
+    assertParsable(text);
+    content = blocks(new Lexer(LEXER_OPTIONS).lex(text), 0);
   } catch (error) {
     // The parser itself can run out of stack on extreme nesting.
     if (error instanceof RangeError) throw tooComplex();
