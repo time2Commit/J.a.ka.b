@@ -1,3 +1,4 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { expect, test } from "@playwright/test";
 import { STORAGE_STATE } from "./helpers";
 
@@ -28,9 +29,28 @@ test("an administrator turns AI access on, creates a token shown once and revoke
   await expect(list).toContainText("E2E client");
   await expect(page.locator("body")).not.toContainText(token);
 
+  // A client connects to the address shown, with nothing but the token.
+  const endpoint = await page.getByLabel("Address for the clients (MCP)").inputValue();
+  const connect = async () => {
+    const client = new Client({ name: "e2e", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(endpoint), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+      }),
+    );
+    return client;
+  };
+  const client = await connect();
+  const today = await client.callTool({ name: "get_workspace", arguments: {} });
+  expect(today.structuredContent).toHaveProperty("timeZone");
+  await client.close();
+  await page.reload();
+  await expect(list).toContainText("last used");
+
   await list.getByRole("button", { name: "Revoke E2E client" }).click();
   await page.getByRole("button", { name: "Revoke token" }).click();
   await expect(page.getByText("You have no tokens.")).toBeVisible();
+  await expect(connect()).rejects.toThrow();
 
   await toggle.click();
   await expect(toggle).not.toBeChecked();

@@ -96,11 +96,12 @@ export async function listUnscheduled(db: PrismaClient, now = new Date()) {
       name: true,
       statusId: true,
       progress: true,
-      cards: { select: { end: true }, orderBy: { end: "desc" }, take: 1 },
+      cards: { select: { end: true, allDay: true }, orderBy: { end: "desc" }, take: 1 },
     },
   });
   return projects.map(({ cards, ...p }) => ({
     ...p,
     lastCardEnd: cards[0]?.end.toISOString() ?? null,
+    lastCardAllDay: cards[0]?.allDay ?? false,
   }));
 }

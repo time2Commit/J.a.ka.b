@@ -61,7 +61,7 @@ Just another kanban board (J.a.ka.b) is an open-source project aimed at creating
 
 - Ships as a Docker Compose stack: web app, real-time notes server, PostgreSQL and Caddy (automatic HTTPS).
 - Local accounts with email and password, admin and member roles. Everyone changes their own name and password from the **Account** page; administrators reset a forgotten password (a temporary one, replaced at the next sign-in, no email needed), change roles and deactivate accounts. A deactivated account is signed out at once and keeps the authorship of its notes: accounts are never deleted.
-- Administrators can create personal, revocable **access tokens for AI clients** (off by default); the endpoint the clients connect to is still to come.
+- **AI clients** can connect through the Model Context Protocol (MCP) with personal, revocable access tokens that administrators create (off by default). For now they can only read the calendar, projects and notes: see [`docs/MCP.md`](docs/MCP.md).
 - Designed for small teams on a single server; files live on a Docker volume.
 
 ## Tech stack

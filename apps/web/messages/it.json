@@ -327,7 +327,8 @@
     "sourceCalendarDelete": "Scollega la sua fonte per eliminare questo calendario",
     "aiAccess": {
       "title": "Accesso AI",
-      "help": "Token personali per collegare client di intelligenza artificiale a questa board. Un token agisce come te, con i permessi di un membro, mai di un amministratore. L'indirizzo a cui collegare i client non è ancora disponibile: arriva con un prossimo aggiornamento.",
+      "help": "Token personali per collegare client di intelligenza artificiale a questa board. Un token agisce come te, con i permessi di un membro, mai di un amministratore. Per ora un client collegato può solo leggere: le modifiche arrivano con i prossimi aggiornamenti.",
+      "endpoint": "Indirizzo per i client (MCP)",
       "enabled": "Consenti l'accesso con i token (per tutto il workspace)",
       "disabledHint": "L'accesso è spento: nessun token funziona finché non lo attivi.",
       "yourTokens": "I tuoi token",
