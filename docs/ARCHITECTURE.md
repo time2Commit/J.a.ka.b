@@ -217,7 +217,10 @@ projects/<slug>/
   - A token is `jkb_` followed by 256 random bits, shown once; the database keeps its SHA-256 and first characters. It has a name, scopes (`read` always, `write`, `notes`) and an optional expiry. Each administrator creates, sees and revokes their own.
   - A request presenting one (`authenticateApiToken`) acts as its owner with a **member's** rights and is refused when the workspace switch is off (the default), the token expired or was revoked, the owner is deactivated, has a temporary password or is no longer an admin, or an `Origin` other than `APP_URL` is sent. Cookies are never read.
   - Deactivating, demoting to member and resetting the password delete the person's tokens in the same transaction. Changing one's own password does not.
-  - No route accepts tokens yet: the endpoint AI clients connect to is a later step.
+  - The only route that accepts tokens is the MCP endpoint.
+- **MCP endpoint** (`/api/mcp`, in the web app; `server/mcp/`): Streamable HTTP with the official TypeScript SDK, stateless, for both current and 2025-era clients. Every request is authenticated by token; no sessions, streams or subscriptions stay open, so a revoked token stops at the next call. Requests are limited per token (120 a minute) and in size.
+  - The tools only read and call the same functions as the interface: `get_workspace`, `list_reference`, `list_cards`, `list_unscheduled`, `find_projects`, `get_project`, `read_note`, `list_external_events`. Lists are paginated and long texts cut.
+  - Dates are read and written in the workspace time zone (`server/mcp/time.ts`). Titles, notes and external events are untrusted data: they only appear as values of the answer, and the server instructions say so. Client setup is in [`MCP.md`](MCP.md).
 
 **Hardening** (milestone 8):
 

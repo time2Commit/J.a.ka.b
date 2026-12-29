@@ -38,6 +38,8 @@ interface Token {
 }
 interface AiAccess {
   enabled: boolean;
+  /** Where the clients connect. */
+  endpoint: string;
   tokens: Token[];
 }
 
@@ -276,6 +278,16 @@ export function AiAccessSection({ timeZone }: { timeZone: string }) {
             />
             {t("enabled")}
           </label>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="mcp-endpoint">{t("endpoint")}</Label>
+            <Input
+              id="mcp-endpoint"
+              readOnly
+              className="font-mono text-xs"
+              value={access.data.endpoint}
+              onFocus={(event) => event.target.select()}
+            />
+          </div>
           {!access.data.enabled && access.data.tokens.length > 0 && (
             <p className="text-sm text-muted-foreground">{t("disabledHint")}</p>
           )}

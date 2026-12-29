@@ -327,7 +327,8 @@
     "sourceCalendarDelete": "Disconnect its source to remove this calendar",
     "aiAccess": {
       "title": "AI access",
-      "help": "Personal tokens for connecting AI clients to this board. A token acts as you, with a member's permissions, never an administrator's. The address the clients connect to is not available yet: it arrives with a following update.",
+      "help": "Personal tokens for connecting AI clients to this board. A token acts as you, with a member's permissions, never an administrator's. For now a connected client can only read: making changes arrives with following updates.",
+      "endpoint": "Address for the clients (MCP)",
       "enabled": "Allow access with tokens (for the whole workspace)",
       "disabledHint": "Access is off: no token works until you turn it on.",
       "yourTokens": "Your tokens",

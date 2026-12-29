@@ -60,4 +60,6 @@ export const LIMITS = {
   // Each of these calls the provider on the person's behalf (and spends its quota).
   sourceVerify: { name: "source-verify", limit: 10, windowMs: 10 * MINUTE },
   sourceSync: { name: "source-sync", limit: 6, windowMs: 10 * MINUTE },
+  // Requests of one AI client token, handshakes included.
+  mcp: { name: "mcp", limit: 120, windowMs: MINUTE },
 } satisfies Record<string, RateLimitRule>;
