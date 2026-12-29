@@ -252,13 +252,29 @@ describe("MCP endpoint", () => {
       { name: `Idle ${run}`, folderId: null, templateId: null },
       adminId,
     );
+    const { card } = await createCard(
+      prisma,
+      cardCreateSchema.parse({
+        projectName: `Done ${run}`,
+        statusId,
+        start: "2020-05-12T00:00:00.000Z",
+        end: "2020-05-13T00:00:00.000Z",
+        allDay: true,
+      }),
+      adminId,
+    );
     const names: string[] = [];
+    const ends = new Map<string, string>();
     for (let offset: number | undefined = 0; offset !== undefined;) {
       const page = await call("list_unscheduled", { limit: 100, offset });
-      names.push(...page.data.projects.map((p: { id: string }) => p.id));
+      for (const p of page.data.projects) {
+        names.push(p.id);
+        ends.set(p.id, p.lastCardEnd);
+      }
       offset = page.data.nextOffset;
     }
     expect(names).toContain(idle.id);
+    expect(ends.get(card.projectId)).toBe("2020-05-12");
   });
 });
 
@@ -307,6 +323,34 @@ describe("MCP access", () => {
     expect(last.status).toBe(429);
     expect(Number(last.headers.get("retry-after"))).toBeGreaterThan(0);
     expect((await post({ authorization: `Bearer ${token}` })).status).not.toBe(429);
+  });
+
+  it("counts every tool call of a batch", async () => {
+    const batched = await newToken();
+    const message = (id: number) => ({
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name: "get_workspace", arguments: {} },
+    });
+    const send = async (count: number) => {
+      const response = await handleMcpRequest(
+        db,
+        new Request(URL_, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${batched.token}`,
+          },
+          body: JSON.stringify(Array.from({ length: count }, (_, i) => message(i + 1))),
+        }),
+        { origin: ORIGIN },
+      );
+      return response.text();
+    };
+    expect(await send(100)).not.toContain("Too many requests");
+    expect(await send(100)).toContain("Too many requests");
   });
 
   it("opens no stream that would outlive the token", async () => {

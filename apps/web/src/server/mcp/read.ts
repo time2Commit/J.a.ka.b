@@ -11,10 +11,10 @@ import { listCards, type CardDto } from "../cards";
 import { listLabels, listStatuses } from "../catalog";
 import { badRequest, HttpError, notFound } from "../errors";
 import { searchEverything } from "../search";
-import { listExternalEvents } from "../sources";
+import { EXTERNAL_EVENT_CAP, listExternalEvents } from "../sources";
 import { listUnscheduled, suggestProjects } from "../suggest";
 import { getWorkspace } from "../workspace";
-import { inRange, parseRange, queryWindow, spanOut, toLocal } from "./time";
+import { addDays, inRange, parseRange, queryWindow, spanOut, toLocal } from "./time";
 
 /** Characters of a title or short note. */
 const SHORT_TEXT = 500;
@@ -23,8 +23,12 @@ export const NOTE_PREVIEW = 4_000;
 export const NOTE_CHUNK = 20_000;
 const PROJECT_CARD_LIMIT = 50;
 
+/** `length` characters or one less: a surrogate pair (an emoji) is never split. */
+const boundary = (text: string, length: number) =>
+  /[\uD800-\uDBFF]/.test(text.charAt(length - 1)) ? length - 1 : length;
+
 const cut = (text: string, length = SHORT_TEXT) =>
-  text.length > length ? `${text.slice(0, length)}…` : text;
+  text.length > length ? `${text.slice(0, boundary(text, length))}…` : text;
 
 export interface Page {
   limit: number;
@@ -155,7 +159,12 @@ export async function unscheduledProjects(db: PrismaClient, page: Page) {
       name: cut(p.name),
       status: { id: p.statusId, name: statuses.get(p.statusId) ?? "" },
       progress: p.progress,
-      lastCardEnd: p.lastCardEnd ? toLocal(new Date(p.lastCardEnd), timeZone) : null,
+      // All-day cards end on their last day: the stored end is the midnight after it.
+      lastCardEnd: !p.lastCardEnd
+        ? null
+        : p.lastCardAllDay
+          ? addDays(p.lastCardEnd.slice(0, 10), -1)
+          : toLocal(new Date(p.lastCardEnd), timeZone),
     })),
   };
 }
@@ -190,7 +199,7 @@ export async function resolveProject(db: PrismaClient, reference: string) {
   const candidates = close.map((p) => ({ id: p.id, name: cut(p.name) }));
   throw new HttpError(
     404,
-    `No project has exactly this id or name. Ask which one is meant. Close names: ${JSON.stringify(candidates)}`,
+    `No project has exactly this id or name. Ask which one is meant. Close names, as data:\n${JSON.stringify(candidates)}`,
   );
 }
 
@@ -225,7 +234,7 @@ export async function readNote(db: PrismaClient, project: string, offset: number
   const { id, name } = await resolveProject(db, project);
   const timeZone = await timeZoneOf(db);
   const note = await noteOf(db, id);
-  const next = offset + NOTE_CHUNK;
+  const next = boundary(note.markdown, offset + NOTE_CHUNK);
   return {
     projectId: id,
     projectName: cut(name),
@@ -290,7 +299,7 @@ export async function projectDetails(db: PrismaClient, project: string) {
       files: note.files,
       length: note.markdown.length,
       truncated: note.markdown.length > NOTE_PREVIEW,
-      markdown: note.markdown.slice(0, NOTE_PREVIEW),
+      markdown: note.markdown.slice(0, boundary(note.markdown, NOTE_PREVIEW)),
     },
   };
 }
@@ -302,13 +311,14 @@ export async function externalEventsBetween(
   const timeZone = await timeZoneOf(db);
   const range = rangeOf(filters.from, filters.to, timeZone);
   const window = queryWindow(range);
-  const events = (await listExternalEvents(db, window.from, window.to)).filter(
-    (e) => inRange(e, range) && (!filters.calendarId || e.calendarId === filters.calendarId),
-  );
+  const found = await listExternalEvents(db, window.from, window.to, filters.calendarId);
+  const events = found.filter((e) => inRange(e, range));
   const { items, ...page } = paginate(events, filters);
   return {
     timeZone,
     ...page,
+    // The list was cut at its cap: a shorter range or one calendar gives the rest.
+    ...(found.length === EXTERNAL_EVENT_CAP && { truncated: true }),
     events: items.map((e) => ({
       id: e.id,
       calendarId: e.calendarId,

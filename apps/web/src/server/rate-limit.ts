@@ -62,4 +62,5 @@ export const LIMITS = {
   sourceSync: { name: "source-sync", limit: 6, windowMs: 10 * MINUTE },
   // Requests of one AI client token, handshakes included.
   mcp: { name: "mcp", limit: 120, windowMs: MINUTE },
+  mcpTool: { name: "mcp-tool", limit: 120, windowMs: MINUTE },
 } satisfies Record<string, RateLimitRule>;

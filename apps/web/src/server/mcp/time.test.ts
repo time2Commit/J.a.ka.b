@@ -37,6 +37,7 @@ describe("ranges", () => {
     expect(range.to.toISOString()).toBe("2027-01-12T23:00:00.000Z");
     expect([range.fromDate, range.endDate]).toEqual(["2027-01-10", "2027-01-13"]);
     expect(parseRange("2027-01-12", "2027-01-10", ROME)).toBeNull();
+    expect(parseRange("2027-01-12", "9999-12-31", ROME)).toBeNull();
     expect(parseRange("2027-01-10T10:00", "2027-01-10T10:00", ROME)).toBeNull();
   });
 

@@ -263,16 +263,20 @@ export async function disconnectSource(db: PrismaClient, id: string) {
   return { calendarId: row.calendarId };
 }
 
+/** The most events one request returns. */
+export const EXTERNAL_EVENT_CAP = 2000;
+
 /** The events of every source calendar that touch `[from, to)`. */
 export async function listExternalEvents(
   db: PrismaClient,
   from: Date,
   to: Date,
+  calendarId?: string,
 ): Promise<ExternalEventDto[]> {
   const rows = await db.externalEvent.findMany({
-    where: { start: { lt: to }, end: { gt: from } },
+    where: { start: { lt: to }, end: { gt: from }, ...(calendarId && { calendarId }) },
     orderBy: [{ start: "asc" }, { title: "asc" }],
-    take: 2000,
+    take: EXTERNAL_EVENT_CAP,
     include: { calendar: { select: { source: { select: { kind: true } } } } },
   });
   return rows.map((e) => {

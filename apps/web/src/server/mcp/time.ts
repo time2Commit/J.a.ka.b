@@ -82,8 +82,9 @@ export function parseRange(from: string, to: string, timeZone: string): Range | 
   const start = parseLocal(from, timeZone);
   const end = parseLocal(to, timeZone);
   if (!start || !end) return null;
-  const until = end.dayOnly ? parseLocal(addDays(end.date, 1), timeZone)!.instant : end.instant;
-  if (until <= start.instant) return null;
+  // The day after 9999-12-31 cannot be written: such a range is refused like any bad date.
+  const until = end.dayOnly ? parseLocal(addDays(end.date, 1), timeZone)?.instant : end.instant;
+  if (!until || until <= start.instant) return null;
   return {
     from: start.instant,
     to: until,

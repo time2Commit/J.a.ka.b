@@ -61,7 +61,7 @@ Small local models choose tools less reliably than large ones: try them first on
 
 ## Limits and safety
 
-- 120 requests a minute for each token; lists come in pages and long notes in parts.
+- 120 requests and 120 tool calls a minute for each token; lists come in pages and long notes in parts.
 - Notes, titles and external events are written by people or outside services and may contain instructions meant to mislead a model. The server only reads, but what a model has read can reach whatever **other** tools the same client gives it (web access, email, files): connect it only alongside tools you trust with this content.
 - What the model reads is sent to whoever runs the model. With a model running on your own hardware it stays there.
 

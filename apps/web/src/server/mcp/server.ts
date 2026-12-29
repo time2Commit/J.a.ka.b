@@ -1,7 +1,8 @@
 import type { PrismaClient } from "@jakab/db";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { HttpError } from "../errors";
+import { HttpError, TooManyRequests } from "../errors";
+import { limiterFor, LIMITS } from "../rate-limit";
 import {
   cardsBetween,
   externalEventsBetween,
@@ -52,8 +53,16 @@ async function answer(run: () => Promise<[summary: string, data: Record<string, 
   }
 }
 
-/** A server with the tools of the `read` scope, for one request. */
-export function createJakabServer(db: PrismaClient) {
+/** A server with the tools of the `read` scope, for one request of the token `tokenId`. */
+export function createJakabServer(db: PrismaClient, tokenId: string) {
+  // Calls are counted one by one: a single request of an older client may carry a batch of them.
+  const limited: typeof answer = (run) =>
+    answer(async () => {
+      const { allowed, retryAfterMs } = limiterFor(LIMITS.mcpTool).hit(tokenId);
+      if (!allowed) throw new TooManyRequests(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+      return run();
+    });
+
   const server = new McpServer({ name: "jakab", version: "1.0.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
@@ -64,7 +73,7 @@ export function createJakabServer(db: PrismaClient) {
       annotations: ANNOTATIONS,
     },
     () =>
-      answer(async () => {
+      limited(async () => {
         const data = await workspaceInfo(db);
         return [`Today is ${data.weekday} ${data.today} (${data.timeZone}).`, data];
       }),
@@ -78,7 +87,7 @@ export function createJakabServer(db: PrismaClient) {
       annotations: ANNOTATIONS,
     },
     () =>
-      answer(async () => {
+      limited(async () => {
         const data = await reference(db);
         return [
           `${data.calendars.length} calendars, ${data.statuses.length} statuses, ${data.people.length} people.`,
@@ -104,7 +113,7 @@ export function createJakabServer(db: PrismaClient) {
       annotations: ANNOTATIONS,
     },
     (args) =>
-      answer(async () => {
+      limited(async () => {
         const data = await cardsBetween(db, args);
         return [`${data.total} cards, ${data.cards.length} listed.`, data];
       }),
@@ -118,7 +127,7 @@ export function createJakabServer(db: PrismaClient) {
       annotations: ANNOTATIONS,
     },
     (args) =>
-      answer(async () => {
+      limited(async () => {
         const data = await unscheduledProjects(db, args);
         return [`${data.total} projects to schedule, ${data.projects.length} listed.`, data];
       }),
@@ -132,7 +141,7 @@ export function createJakabServer(db: PrismaClient) {
       annotations: ANNOTATIONS,
     },
     ({ query }) =>
-      answer(async () => {
+      limited(async () => {
         const data = await findProjects(db, query);
         return [`${data.byName.length + data.byNoteText.length} projects found.`, data];
       }),
@@ -146,9 +155,9 @@ export function createJakabServer(db: PrismaClient) {
       annotations: ANNOTATIONS,
     },
     ({ project }) =>
-      answer(async () => {
+      limited(async () => {
         const data = await projectDetails(db, project);
-        return [`Project "${data.name}" with ${data.totalCards} cards.`, data];
+        return [`A project with ${data.totalCards} cards.`, data];
       }),
   );
 
@@ -164,9 +173,9 @@ export function createJakabServer(db: PrismaClient) {
       annotations: ANNOTATIONS,
     },
     ({ project, offset }) =>
-      answer(async () => {
+      limited(async () => {
         const data = await readNote(db, project, offset);
-        return [`Note of "${data.projectName}", ${data.length} characters.`, data];
+        return [`A note of ${data.length} characters.`, data];
       }),
   );
 
@@ -178,7 +187,7 @@ export function createJakabServer(db: PrismaClient) {
       annotations: ANNOTATIONS,
     },
     (args) =>
-      answer(async () => {
+      limited(async () => {
         const data = await externalEventsBetween(db, args);
         return [`${data.total} events, ${data.events.length} listed.`, data];
       }),
