@@ -260,13 +260,20 @@ export async function updateCardForClient(
 export async function shiftCardsForClient(
   db: PrismaClient,
   writer: Writer,
-  args: { project: string; days: number; from?: string },
+  args: { project: string; days: number; from?: string; to?: string },
   now = new Date(),
 ) {
   if (args.days === 0) throw badRequest("days must not be 0");
   const { id, name } = await resolveProject(db, args.project);
   const timeZone = await timeZoneOf(db);
   const from = readDate(args.from ?? toLocal(now, timeZone).slice(0, 10), timeZone);
+  const to = args.to === undefined ? null : readDate(args.to, timeZone);
+  if (to && to.date < from.date) throw badRequest("The end is before the start");
+  // A day given as `to` is included.
+  const until = to && {
+    day: midnight(addDays(to.date, 1)),
+    instant: to.dayOnly ? readDate(addDays(to.date, 1), timeZone).instant : to.instant,
+  };
   const later = (instant: Date) => {
     const moved = addLocalDays(instant, args.days, timeZone);
     if (!moved) throw badRequest("A card would move out of the supported dates");
@@ -279,15 +286,21 @@ export async function shiftCardsForClient(
       from: from.instant,
       // An all-day card of the day `from` moves even when `from` carries a time.
       fromDay: midnight(from.date),
+      ...(until && { until }),
       max: SHIFT_MAX,
       move: ({ start, end, allDay }) => {
         if (allDay) {
           const shift = (d: Date) => midnight(addDays(d.toISOString().slice(0, 10), args.days));
           return { start: shift(start), end: shift(end) };
         }
-        // The length stays the same even across a change of the clocks.
+        // Both ends keep their time of day, even across a change of the clocks. Where that would
+        // leave nothing of the card (the skipped hour), it keeps its length instead.
         const next = later(start);
-        return { start: next, end: new Date(next.getTime() + end.getTime() - start.getTime()) };
+        const last = later(end);
+        return {
+          start: next,
+          end: last > next ? last : new Date(next.getTime() + end.getTime() - start.getTime()),
+        };
       },
     },
     writer.userId,

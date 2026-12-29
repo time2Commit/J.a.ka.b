@@ -72,7 +72,7 @@ export async function deleteCalendar(db: PrismaClient, id: string, replaceWith?:
 
     const cards = await tx.card.updateMany({
       where: { calendarId: id },
-      data: { calendarId: replacement.id },
+      data: { calendarId: replacement.id, editedViaAi: false },
     });
     // Nobody keeps a hidden-calendar entry for a calendar that no longer exists.
     await tx.$executeRaw`UPDATE "user" SET "hiddenCalendarIds" = array_remove("hiddenCalendarIds", ${id})`;

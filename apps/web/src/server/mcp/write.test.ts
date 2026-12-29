@@ -276,6 +276,22 @@ describe("MCP writes", () => {
     expect(untouched.start.toISOString()).toBe("2032-03-20T08:00:00.000Z");
   });
 
+  it("shifts a part of a project, keeping both times of day", async () => {
+    // From before the clock change to after it: the length changes, the times do not.
+    const first = await newCard("Fieldwork", "2032-03-26T09:00", "2032-03-29T18:00");
+    await call("create_card", { project: first.projectId, start: "2032-04-20T09:00" });
+    const shifted = await call("shift_project_cards", {
+      project: first.projectId,
+      days: 7,
+      from: "2032-03-26",
+      to: "2032-03-26",
+    });
+    expect(shifted.data.moved).toMatchObject([
+      { after: { start: "2032-04-02T09:00", end: "2032-04-05T18:00" } },
+    ]);
+    expect(shifted.data.moved).toHaveLength(1);
+  });
+
   it(`moves no card when more than 50 would move`, async () => {
     const card = await newCard("Crowd", "2032-07-01");
     const stored = await prisma.card.findUniqueOrThrow({ where: { id: card.id } });

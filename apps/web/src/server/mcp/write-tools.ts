@@ -40,7 +40,7 @@ export function registerWriteTools(server: McpServer, db: PrismaClient, actor: T
     "create_card",
     {
       description:
-        "Puts a card on the calendar, for an existing project (project) or a new one (newProjectName). Days make an all-day card (the end day is included); times make a timed one, one hour long when no end is given. Search with find_projects before creating a project.",
+        "Puts a card on the calendar, for an existing project (project) or a new one (newProjectName). Days make an all-day card (the end day is included); times make a timed one, one hour long when no end is given. labelIds and personIds left out or empty are taken from the project or template. Search with find_projects before creating a project.",
       inputSchema: z.object({
         project: projectRef.optional(),
         newProjectName: newName.optional(),
@@ -86,7 +86,7 @@ export function registerWriteTools(server: McpServer, db: PrismaClient, actor: T
     "update_card",
     {
       description:
-        "Changes one card; only what is given changes. A new start alone moves it keeping its length, a new end alone resizes it; to switch between all-day and timed give both. labelIds and personIds replace the whole list. An empty title or shortNotes clears it.",
+        "Changes one card; only what is given changes. A new start alone moves it keeping its length, a new end alone resizes it; to switch between all-day and timed give both. labelIds and personIds replace the whole list. An empty title or shortNotes clears it. Changing status, progress, labels or people also makes this card's values the ones of its project.",
       inputSchema: z.object({
         cardId: id,
         title: z.string().trim().max(120).optional(),
@@ -111,11 +111,12 @@ export function registerWriteTools(server: McpServer, db: PrismaClient, actor: T
   server.registerTool(
     "shift_project_cards",
     {
-      description: `Moves the cards of a project that start on or after a date (today when not given) by a number of days, negative to move earlier. Times of day stay the same. At most ${SHIFT_MAX} cards, all or none.`,
+      description: `Moves the cards of a project that start on or after "from" (today when not given), up to "to" included when given, by a number of days, negative to move earlier. Times of day stay the same. At most ${SHIFT_MAX} cards, all or none.`,
       inputSchema: z.object({
         project: projectRef,
         days: z.number().int().min(-3650).max(3650),
         from: when.optional(),
+        to: when.optional(),
       }),
       annotations: { ...CHANGES, idempotentHint: false },
     },

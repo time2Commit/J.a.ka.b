@@ -75,7 +75,7 @@ Small local models choose tools less reliably than large ones: try them first on
 
 ## Limits and safety
 
-- 120 requests and 120 tool calls a minute, and 300 changes an hour, for each token; lists come in pages and long notes in parts.
+- 120 requests and 120 tool calls a minute, and 300 writing calls an hour (one shift counts as one), for each token; lists come in pages and long notes in parts.
 - Notes, titles and external events are written by people or outside services and may contain instructions meant to mislead a model. With a read-only token a misled model can change nothing on the board; with the write permission it could create and change cards and projects, so keep the client's confirmation of changes on. In both cases what a model has read can reach whatever **other** tools the same client gives it (web access, email, files): connect it only alongside tools you trust with this content.
 - What the model reads is sent to whoever runs the model. With a model running on your own hardware it stays there.
 

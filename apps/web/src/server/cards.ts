@@ -280,6 +280,8 @@ export async function shiftProjectCards(
   options: {
     from: Date;
     fromDay: Date;
+    /** Cards that start from here on stay where they are (exclusive, same two forms). */
+    until?: { instant: Date; day: Date };
     max: number;
     move: (card: CardSpan) => { start: Date; end: Date };
   },
@@ -291,8 +293,8 @@ export async function shiftProjectCards(
       where: {
         projectId,
         OR: [
-          { allDay: true, start: { gte: options.fromDay } },
-          { allDay: false, start: { gte: options.from } },
+          { allDay: true, start: { gte: options.fromDay, lt: options.until?.day } },
+          { allDay: false, start: { gte: options.from, lt: options.until?.instant } },
         ],
       },
       include: cardInclude,
@@ -301,7 +303,7 @@ export async function shiftProjectCards(
     });
     if (found.length > options.max) {
       throw conflict(
-        `More than ${options.max} cards would move: choose a later "from" date to move fewer`,
+        `More than ${options.max} cards would move: move them in parts with "from" and "to", starting from the latest part when moving later and from the earliest when moving earlier`,
       );
     }
     const moved: { before: CardDto; after: CardDto }[] = [];

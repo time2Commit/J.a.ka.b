@@ -47,7 +47,11 @@ export async function deleteStatus(db: PrismaClient, id: string, replaceWith?: s
 
     const [projects, cards] = await Promise.all([
       tx.project.updateMany({ where: { statusId: id }, data: { statusId: replacement.id } }),
-      tx.card.updateMany({ where: { statusId: id }, data: { statusId: replacement.id } }),
+      tx.card.updateMany({
+        where: { statusId: id },
+        // A change made by an administrator: no longer the latest change of an AI client.
+        data: { statusId: replacement.id, editedViaAi: false },
+      }),
     ]);
     await tx.status.delete({ where: { id } });
     await notifyBoardChanged(tx, "status", id);
